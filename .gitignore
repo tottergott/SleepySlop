@@ -29,3 +29,9 @@ venv/
 !voice_cloning/references/
 !voice_cloning/references/**
 !voice_cloning/references/**/*.wav
+
+/chat_llm/.env
+/chat_llm/.venv/
+/chat_llm/__pycache__/
+/chat_llm/*.pyc
+/chat_llm/models/

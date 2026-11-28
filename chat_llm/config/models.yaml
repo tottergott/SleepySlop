@@ -1,0 +1,36 @@
+models:
+  qwen3-8b:
+    repo_id: "Qwen/Qwen3-8B-GGUF"
+    filename: "Qwen3-8B-Q4_K_M.gguf"
+    ctx_size: 8192
+    gpu_layers: 99
+    description: "Основная модель (8B, Q4_K_M) — баланс качества русского, скорости и MCP/tool calling"
+
+  qwen3-4b:
+    repo_id: "Qwen/Qwen3-4B-GGUF"
+    filename: "Qwen3-4B-Q4_K_M.gguf"
+    ctx_size: 8192
+    gpu_layers: 99
+    description: "Быстрая модель (4B, Q4_K_M) — минимальная задержка, запас VRAM под тяжелый TTS"
+
+  yandexgpt-5-lite-8b:
+    repo_id: "yandex/YandexGPT-5-Lite-8B-instruct-GGUF"
+    filename: "YandexGPT-5-Lite-8B-instruct-Q4_K_M.gguf"
+    ctx_size: 8192
+    gpu_layers: 99
+    chat_template: "yandexgpt_chat_template.jinja"
+    description: "YandexGPT-5-Lite-8B-instruct (8B, Q4_K_M) — нативная русскоязычная модель от Яндекса"
+
+  t-lite-2.1:
+    repo_id: "t-tech/T-lite-it-2.1-GGUF"
+    filename: "T-lite-it-2.1-Q4_K_M.gguf"
+    ctx_size: 8192
+    gpu_layers: 99
+    description: "T-lite-it-2.1 (на базе Qwen 3, Q4_K_M) — русскоязычная модель от Т-Банка с поддержкой tool calling"
+
+  gigachat3.1-10b:
+    repo_id: "ai-sage/GigaChat3.1-10B-A1.8B-GGUF"
+    filename: "GigaChat3.1-10B-A1.8B-q4_K_M.gguf"
+    ctx_size: 8192
+    gpu_layers: 99
+    description: "GigaChat3.1-10B-A1.8B (MoE, q4_K_M) — быстрая русскоязычная модель от Сбера"
