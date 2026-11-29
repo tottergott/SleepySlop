@@ -113,6 +113,7 @@ async def token_stream(req: ChatRequest) -> AsyncGenerator[str, None]:
             messages.append(msg.model_dump(exclude_none=True))
             for tc in msg.tool_calls:
                 tool_result = await mcp_client.call_tool(tc.function.name, tc.function.arguments)
+                print(f"[MCP] {tc.function.name} -> {tool_result[:200]}", flush=True)
                 messages.append(
                     {
                         "role": "tool",
