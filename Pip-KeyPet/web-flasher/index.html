@@ -1,0 +1,913 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Пипа — Локальный веб-прошивальщик (Starboy Edition)</title>
+<script type="module" src="https://unpkg.com/esp-web-tools@10/dist/web/install-button.js?module"></script>
+<style>
+  :root {
+    --bg: #070709;
+    --panel: #121318;
+    --raised: #1a1b22;
+    --line: #272934;
+    --text: #f3f1eb;
+    --dim: #9594a0;
+    --acc: #ff5a1f;
+    --star: #fff4d4;
+    --good: #34c759;
+    --warn: #ffb020;
+    --bad: #ff453a;
+    --sclera: #8b3dff;
+    --iris: #ffe135;
+    --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    --sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: radial-gradient(circle at 50% -10%, #1d1822 0%, var(--bg) 52%);
+    color: var(--text);
+    font: 15px/1.55 var(--sans);
+    min-height: 100vh;
+  }
+  a { color: var(--acc); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  .wrap { max-width: 960px; margin: 0 auto; padding: 28px 20px 64px; display: grid; gap: 20px; }
+
+  .hero {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 22px;
+    padding: 28px;
+    display: grid;
+    grid-template-columns: 180px minmax(0, 1fr);
+    gap: 28px;
+    align-items: center;
+  }
+  .watch {
+    width: 172px;
+    height: 172px;
+    border-radius: 50%;
+    background: #000;
+    border: 6px solid #1e1f26;
+    box-shadow: 0 0 0 1px var(--line), 0 22px 48px -18px #000;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    margin: 0 auto;
+    position: relative;
+  }
+  .eyes { display: flex; gap: 16px; align-items: center; }
+  .eye {
+    width: 44px;
+    height: 52px;
+    border-radius: 18px;
+    background: var(--sclera);
+    position: relative;
+    overflow: hidden;
+    animation: blink 5.2s infinite;
+  }
+  .pupil {
+    width: 22px;
+    height: 26px;
+    border-radius: 10px;
+    background: #14151b;
+    position: absolute;
+    left: 11px;
+    top: 13px;
+  }
+  .star {
+    width: 9px;
+    height: 9px;
+    background: #fff;
+    position: absolute;
+    left: 4px;
+    top: 4px;
+    clip-path: polygon(50% 0%, 64% 36%, 100% 50%, 64% 64%, 50% 100%, 36% 64%, 0% 50%, 36% 36%);
+  }
+  .smile {
+    width: 22px;
+    height: 9px;
+    border-bottom: 2.5px solid var(--star);
+    border-radius: 0 0 14px 14px;
+  }
+  @keyframes blink { 0%, 93%, 100% { transform: scaleY(1); } 96.5% { transform: scaleY(0.08); } }
+
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font: 600 11px var(--mono);
+    letter-spacing: .08em;
+    text-transform: uppercase;
+    color: var(--star);
+    background: #1c1b18;
+    border: 1px solid #3c3627;
+    padding: 4px 10px;
+    border-radius: 999px;
+  }
+  h1 { margin: 10px 0 6px; font-size: 28px; line-height: 1.2; letter-spacing: -.02em; }
+  .sub { margin: 0 0 18px; color: var(--dim); }
+
+  .meta {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 10px;
+    margin-bottom: 18px;
+  }
+  .meta-item {
+    background: var(--raised);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 10px 12px;
+  }
+  .meta-item span { display: block; font: 500 11px var(--mono); color: var(--dim); text-transform: uppercase; }
+  .meta-item strong { display: block; font: 600 14px var(--mono); margin-top: 2px; }
+
+  .tabs {
+    display: inline-flex;
+    gap: 6px;
+    padding: 5px;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    justify-self: start;
+  }
+  .tabs button {
+    appearance: none;
+    border: 0;
+    background: transparent;
+    color: var(--dim);
+    font: 600 14px var(--sans);
+    padding: 8px 16px;
+    border-radius: 10px;
+    cursor: pointer;
+  }
+  .tabs button.on { background: var(--raised); color: var(--text); box-shadow: inset 0 0 0 1px var(--line); }
+
+  .flash-row { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; }
+  .btn-flash, .btn {
+    appearance: none;
+    border: 0;
+    border-radius: 14px;
+    padding: 13px 24px;
+    background: var(--acc);
+    color: #000;
+    font: 700 15px var(--sans);
+    cursor: pointer;
+    transition: transform .1s, filter .15s;
+  }
+  .btn-sec {
+    background: var(--raised);
+    color: var(--text);
+    border: 1px solid var(--line);
+    font-weight: 600;
+    padding: 10px 16px;
+    border-radius: 12px;
+  }
+  .btn-flash:hover, .btn:hover { filter: brightness(1.08); }
+  .btn-flash:active, .btn:active { transform: translateY(1px); }
+  .btn-flash:disabled, .btn:disabled { opacity: .45; cursor: not-allowed; }
+  .status-pill {
+    font: 500 13px var(--mono);
+    color: var(--dim);
+    padding: 8px 12px;
+    border-radius: 10px;
+    background: #0d0e12;
+    border: 1px solid var(--line);
+  }
+  .status-pill.ok { color: var(--good); border-color: #20492c; }
+  .status-pill.err { color: var(--bad); border-color: #542222; }
+  .status-pill.busy { color: var(--star); border-color: #463f2a; }
+
+  .progress-wrap {
+    margin-top: 14px;
+    height: 10px;
+    border-radius: 999px;
+    background: #1b1c24;
+    overflow: hidden;
+    border: 1px solid var(--line);
+  }
+  .progress-bar {
+    height: 100%;
+    width: 0%;
+    background: linear-gradient(90deg, var(--acc), var(--star));
+    transition: width .25s ease;
+  }
+  .warn-box {
+    margin-top: 12px;
+    padding: 12px 14px;
+    border-radius: 12px;
+    background: #231712;
+    border: 1px solid #593320;
+    color: #ffc2a3;
+    font-size: 14px;
+  }
+
+  .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
+  .card {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 18px;
+    padding: 22px;
+  }
+  .card h2 {
+    margin: 0 0 14px;
+    font: 600 12px var(--mono);
+    letter-spacing: .1em;
+    text-transform: uppercase;
+    color: var(--dim);
+  }
+  .faces-list { display: grid; gap: 10px; }
+  .persona-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  @media (max-width: 520px) { .persona-grid { grid-template-columns: 1fr; } }
+  .color-pickers { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-bottom: 14px; }
+  @media (max-width: 520px) { .color-pickers { grid-template-columns: 1fr; } }
+  .color-box {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 12px;
+    border-radius: 12px;
+    background: var(--raised);
+    border: 1px solid var(--line);
+    cursor: pointer;
+  }
+  .color-box input[type="color"] {
+    width: 40px;
+    height: 40px;
+    border: 0;
+    padding: 0;
+    background: transparent;
+    cursor: pointer;
+    border-radius: 8px;
+  }
+  .color-box b { display: block; font-size: 13px; }
+  .color-box code { font: 600 12px var(--mono); color: var(--dim); text-transform: uppercase; }
+  .face-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 12px;
+    border-radius: 12px;
+    background: var(--raised);
+    border: 1px solid var(--line);
+  }
+  .face-btn {
+    width: 100%;
+    text-align: left;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+    transition: border-color .15s, background .15s;
+  }
+  .face-btn:hover { border-color: #4a4d60; }
+  .face-btn.active { border-color: var(--acc); box-shadow: inset 0 0 0 1px var(--acc); }
+  .dot { width: 14px; height: 14px; border-radius: 50%; flex: none; }
+  .face-row b { display: block; font-size: 14px; }
+  .face-row small { color: var(--dim); font-size: 13px; }
+
+  .ctl { display: grid; gap: 14px; }
+  .field { display: grid; gap: 6px; }
+  .field label { font-size: 13px; color: var(--dim); }
+  select, input[type="range"] {
+    width: 100%;
+    background: var(--raised);
+    color: var(--text);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 9px 11px;
+    font: inherit;
+  }
+  input[type="range"] { padding: 0; accent-color: var(--acc); border: 0; background: transparent; }
+  .toggle {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 12px;
+    background: var(--raised);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+  }
+  .toggle small { display: block; color: var(--dim); font-size: 12px; }
+  .toggle input { width: 18px; height: 18px; accent-color: var(--acc); flex: none; }
+
+  ol, ul { margin: 0; padding-left: 18px; display: grid; gap: 8px; color: #dcd9d0; }
+  code { font-family: var(--mono); background: #1d1f28; padding: 2px 6px; border-radius: 6px; font-size: 13px; }
+  .parts-table { width: 100%; border-collapse: collapse; font: 13px var(--mono); margin-top: 8px; }
+  .parts-table th, .parts-table td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--line); }
+  .parts-table th { color: var(--dim); font-weight: 500; }
+
+  .fps-hero { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 14px; margin-bottom: 12px; }
+  .fps-big { font: 700 44px/1 var(--mono); letter-spacing: -.03em; color: var(--dim); }
+  .fps-big.ok { color: var(--good); }
+  .fps-big.warn { color: var(--warn); }
+  .fps-big.err { color: var(--bad); }
+  #fps-chart { width: 100%; height: 180px; display: block; background: #0c0d11; border: 1px solid var(--line); border-radius: 12px; }
+  .dbg-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-top: 14px; }
+  .dbg-console {
+    background: #0b0c10;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 10px 12px;
+    height: 180px;
+    overflow: auto;
+    font: 12px/1.45 var(--mono);
+    color: #c9c7c0;
+    white-space: pre-wrap;
+    word-break: break-all;
+  }
+  .dbg-cmd { display: flex; gap: 8px; margin-top: 10px; }
+  .dbg-cmd input {
+    flex: 1;
+    background: var(--raised);
+    color: var(--text);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 9px 12px;
+    font: 13px var(--mono);
+  }
+
+  @media (max-width: 740px) {
+    .hero { grid-template-columns: 1fr; text-align: center; }
+    .meta { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .dbg-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .flash-row { justify-content: center; }
+    .grid-2 { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="warn-box" id="file-proto-warn" hidden>
+    Страница открыта как локальный файл (<code>file://</code>). Для работы браузерного прошивальщика запустите
+    <code>start-flasher.bat</code> — откроется адрес <code>http://localhost:8765/</code> с полным доступом к USB (Web Serial).
+  </div>
+
+  <section class="hero">
+    <div class="watch" id="hero-watch" aria-hidden="true">
+      <div class="eyes">
+        <div class="eye" style="background:var(--sclera);clip-path:polygon(0 18%,100% 34%,100% 100%,0 100%);"><div style="width:20px;height:26px;border-radius:10px;background:var(--iris);position:absolute;left:12px;top:16px;"></div></div>
+        <div class="eye" style="background:var(--sclera);clip-path:polygon(0 34%,100% 18%,100% 100%,0 100%);"><div style="width:20px;height:26px;border-radius:10px;background:var(--iris);position:absolute;left:12px;top:16px;"></div></div>
+      </div>
+    </div>
+    <div>
+      <span class="badge">Waveshare ESP32-S3-Touch-AMOLED-1.75C</span>
+      <h1>Пипа — Starboy Edition</h1>
+      <p class="sub">Автономный локальный сайт для прошивки ESP32-S3 по USB-C, свободной настройки цветов глаз (Color Picker), характера и мониторинга FPS.</p>
+
+      <div class="meta">
+        <div class="meta-item"><span>Версия</span><strong id="fw-ver">—</strong></div>
+        <div class="meta-item"><span>Чип</span><strong id="fw-chip">ESP32-S3</strong></div>
+        <div class="meta-item"><span>Сборка</span><strong id="fw-date">—</strong></div>
+        <div class="meta-item"><span>Размер</span><strong id="fw-size">—</strong></div>
+      </div>
+
+      <div class="flash-row">
+        <esp-web-install-button id="installer" manifest="./manifest.json">
+          <button slot="activate" class="btn-flash" id="flash-btn">Прошить Пипу</button>
+          <div slot="unsupported" class="warn-box">
+            Браузер не поддерживает Web Serial API. Откройте страницу в <strong>Google Chrome</strong> или <strong>Microsoft Edge</strong> на компьютере.
+          </div>
+          <div slot="not-allowed" class="warn-box">
+            Web Serial работает только на <code>http://localhost</code> или по <strong>HTTPS</strong>.
+          </div>
+        </esp-web-install-button>
+        <div class="status-pill" id="status-pill">Готово к прошивке по USB-C</div>
+        <div class="status-pill" id="hero-fps" hidden>— FPS</div>
+      </div>
+
+      <div class="warn-box" id="port-busy-warn" hidden>
+        Сейчас открыт USB-порт во вкладке «Настройка по USB». Нажмите кнопку «Отключить USB» ниже перед началом прошивки, чтобы освободить COM-порт.
+      </div>
+
+      <div class="progress-wrap" aria-label="Прогресс прошивки">
+        <div class="progress-bar" id="progress-bar"></div>
+      </div>
+      <div class="warn-box" id="no-bin-warn" hidden>
+        Образы прошивки не найдены в <code>web-flasher/firmware/</code>. Проверьте наличие файлов <code>bootloader.bin</code>, <code>partitions.bin</code>, <code>boot_app0.bin</code>, <code>firmware.bin</code>.
+      </div>
+    </div>
+  </section>
+
+  <div class="tabs" role="tablist">
+    <button type="button" data-tab="flash" class="on">Прошивка и образы</button>
+    <button type="button" data-tab="setup">Настройка Пипы по USB</button>
+    <button type="button" data-tab="debug">Дебаг / FPS</button>
+  </div>
+
+  <div id="tab-flash" style="display:grid;gap:20px;">
+    <div class="grid-2">
+      <section class="card">
+        <h2>Кастомизация и управление</h2>
+        <ul>
+          <li><strong>Свободные цвета глаз (Color Picker)</strong> — во вкладке «Настройка Пипы по USB» выберите любой цвет склеры и радужки (сохраняется в NVS). По умолчанию: Starboy (<code>#8B3DFF</code> + <code>#FFE135</code>).</li>
+          <li><strong>Постоянный характер</strong> — закрепите настроение («Злой» по умолчанию, «Добрый», «Спокойный», «Живой» и др.) на сайте или прямо с экрана в меню.</li>
+          <li><strong>Плавность 60 FPS + гироскоп</strong> — аналитический 3D-рендер с прямым стримом в AMOLED и 6-осевым гироскопом без тряски.</li>
+          <li><strong>Свайп вверх</strong> или <strong>верхняя кнопка</strong> — открыть меню («Характер» и «Пип»).</li>
+          <li><strong>Нижняя кнопка</strong> — знакомство или «Назад».</li>
+        </ul>
+      </section>
+
+      <section class="card">
+        <h2>Если не подключается или не шьётся</h2>
+        <ol>
+          <li>Используйте <strong>кабель USB-C с передачей данных</strong> (кабели «только для зарядки» не видятся системой).</li>
+          <li>В окне выбора порта выберите <strong>USB JTAG/serial debug unit</strong> (VID <code>0x303A</code>).</li>
+          <li>Если прошивка не стартует, переведите плату в режим загрузчика вручную: <strong>зажмите нижнюю кнопку (<code>BOOT</code> / GPIO 0)</strong>, коротко нажмите верхнюю кнопку (или переподключите кабель) и отпустите <code>BOOT</code>.</li>
+          <li>На Windows 10/11 и macOS встроенный USB-JTAG работает без установки драйверов.</li>
+          <li>При обновлении поверх старой прошивки Пипы питомец и настройки в NVS сохраняются.</li>
+        </ol>
+      </section>
+    </div>
+
+    <section class="card">
+      <h2>Образы и смещения (Flash layout ESP32-S3)</h2>
+      <table class="parts-table">
+        <thead><tr><th>Файл</th><th>Назначение</th><th>Смещение</th><th>Размер</th><th>Скачать</th></tr></thead>
+        <tbody id="parts-body"></tbody>
+      </table>
+    </section>
+  </div>
+
+  <div id="tab-setup" hidden style="display:grid;gap:20px;">
+    <section class="card">
+      <h2>Подключение к Пипе по USB-C (Web Serial)</h2>
+      <div class="flash-row">
+        <button type="button" class="btn" id="usb-connect">Подключить по кабелю</button>
+        <button type="button" class="btn btn-sec" id="usb-disconnect" hidden>Отключить USB</button>
+        <div class="status-pill" id="usb-status">Не подключён</div>
+      </div>
+      <div class="meta" style="margin-top:16px;margin-bottom:0;">
+        <div class="meta-item"><span>Настроение</span><strong id="live-mood">—</strong></div>
+        <div class="meta-item"><span>Батарея</span><strong id="live-bat">—</strong></div>
+        <div class="meta-item"><span>Характер</span><strong id="live-persona">—</strong></div>
+        <div class="meta-item"><span>Прошивка</span><strong id="live-ver">—</strong></div>
+      </div>
+    </section>
+
+    <div class="grid-2">
+      <section class="card">
+        <h2>Цвета глаз и постоянный характер</h2>
+        <div class="color-pickers">
+          <label class="color-box">
+            <input type="color" id="pick-sclera" value="#8b3dff">
+            <div><b>Склера (глаз)</b><code id="hex-sclera">#8B3DFF</code></div>
+          </label>
+          <label class="color-box">
+            <input type="color" id="pick-iris" value="#ffe135">
+            <div><b>Радужка</b><code id="hex-iris">#FFE135</code></div>
+          </label>
+        </div>
+        <button type="button" class="btn btn-sec" id="btn-reset-starboy" style="margin-bottom:16px;padding:7px 12px;font-size:13px;">Сбросить цвета Starboy (#8B3DFF / #FFE135)</button>
+
+        <h2>Характер (сохраняется постоянно)</h2>
+        <div class="persona-grid" id="persona-picker">
+          <button type="button" class="face-row face-btn" data-persona="angry"><span class="dot" style="background:#ff453a"></span><div><b>Злой</b><small>Starboy по умолчанию</small></div></button>
+          <button type="button" class="face-row face-btn" data-persona="auto"><span class="dot" style="background:#8b3dff"></span><div><b>Живой</b><small>Реакции и нужды</small></div></button>
+          <button type="button" class="face-row face-btn" data-persona="happy"><span class="dot" style="background:#34c759"></span><div><b>Добрый</b><small>Весёлый взгляд</small></div></button>
+          <button type="button" class="face-row face-btn" data-persona="chill"><span class="dot" style="background:#5ac8fa"></span><div><b>Спокойный</b><small>Мягкий прищур</small></div></button>
+          <button type="button" class="face-row face-btn" data-persona="suspicious"><span class="dot" style="background:#ff9f0a"></span><div><b>Хитрец</b><small>Подозрительный</small></div></button>
+          <button type="button" class="face-row face-btn" data-persona="curious"><span class="dot" style="background:#bf5af2"></span><div><b>Любопытный</b><small>Широкие глаза</small></div></button>
+          <button type="button" class="face-row face-btn" data-persona="love"><span class="dot" style="background:#ff2d95"></span><div><b>Влюблённый</b><small>Сердечки</small></div></button>
+          <button type="button" class="face-row face-btn" data-persona="rage"><span class="dot" style="background:#ff2a1f"></span><div><b>Ярость</b><small>Максимально злой</small></div></button>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>Экран, питание и реакции</h2>
+        <div class="ctl">
+          <div class="field">
+            <label for="cfg-bright">Яркость экрана: <strong id="cfg-bright-out">80%</strong></label>
+            <input type="range" id="cfg-bright" min="10" max="100" step="5" value="80">
+          </div>
+          <div class="field">
+            <label for="cfg-power">Засыпать при бездействии</label>
+            <select id="cfg-power">
+              <option value="15">через 15 секунд</option>
+              <option value="30">через 30 секунд</option>
+              <option value="60">через 1 минуту</option>
+              <option value="120">через 2 минуты</option>
+              <option value="300">через 5 минут</option>
+              <option value="0">никогда</option>
+            </select>
+          </div>
+          <label class="toggle">
+            <div>Энергосбережение<small>До 20 FPS, отключает наклон глаз и микрофон</small></div>
+            <input type="checkbox" id="cfg-eco">
+          </label>
+          <div id="feat-list" style="display:grid;gap:8px;"></div>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <div id="tab-debug" hidden style="display:none;gap:20px;">
+    <section class="card">
+      <h2>Монитор производительности и FPS (Web Serial)</h2>
+      <div class="flash-row">
+        <button type="button" class="btn" id="dbg-connect">Подключить по USB</button>
+        <button type="button" class="btn btn-sec" id="dbg-disconnect" hidden>Отключить USB</button>
+        <button type="button" class="btn btn-sec" id="dbg-hud-on">HUD на экране: ВКЛ</button>
+        <button type="button" class="btn btn-sec" id="dbg-hud-off">HUD: ВЫКЛ</button>
+        <div class="status-pill" id="dbg-status">Не подключён</div>
+      </div>
+
+      <div class="fps-hero" style="margin-top:18px;">
+        <div>
+          <span style="display:block;font:600 11px var(--mono);color:var(--dim);text-transform:uppercase;">Реальный FPS панели (V-Sync)</span>
+          <div class="fps-big" id="dbg-fps">—</div>
+        </div>
+        <div style="text-align:right;font:12px var(--mono);color:var(--dim);">
+          <div><span style="color:var(--good);">■</span> FPS (цель 60) &nbsp; <span style="color:var(--warn);">■</span> Кадр Пипа (мс)</div>
+          <div id="dbg-sub">Ожидание @S телеметрии…</div>
+        </div>
+      </div>
+
+      <canvas id="fps-chart" width="840" height="200"></canvas>
+
+      <div class="dbg-grid">
+        <div class="meta-item"><span>Кадр Пипа / 5с макс</span><strong id="dbg-fms">—</strong></div>
+        <div class="meta-item"><span>Лицо 2 ядра (C0 / C1)</span><strong id="dbg-draw">—</strong></div>
+        <div class="meta-item"><span>LVGL блит / Refresh</span><strong id="dbg-lvgl">—</strong></div>
+        <div class="meta-item"><span>TE ожидание / QSPI</span><strong id="dbg-qspi">—</strong></div>
+        <div class="meta-item"><span>Свободно DRAM / PSRAM</span><strong id="dbg-mem">—</strong></div>
+        <div class="meta-item"><span>Экран / Эмоция / Режим</span><strong id="dbg-state">—</strong></div>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>USB-консоль и команды</h2>
+      <div class="dbg-console" id="dbg-log">Подключите Пипу по USB-C, чтобы видеть живые метрики @S и логи…</div>
+      <div class="dbg-cmd">
+        <input type="text" id="dbg-input" placeholder="Команда (например: color 8B3DFF FFE135, persona angry, dev 1, pm)">
+        <button type="button" class="btn btn-sec" id="dbg-send">Отправить</button>
+        <button type="button" class="btn btn-sec" id="dbg-clear">Очистить</button>
+      </div>
+    </section>
+  </div>
+</div>
+
+<script type="module">
+const $ = id => document.getElementById(id);
+const ROLES = {
+  'bootloader.bin': 'Загрузчик ESP32-S3',
+  'partitions.bin': 'Таблица разделов (NVS + OTA)',
+  'boot_app0.bin': 'Начальные данные OTA',
+  'firmware.bin': 'Основная прошивка Пипы'
+};
+const FEATS = [
+  [0, 'Тряска', 'Встряхнёшь — закружится голова'],
+  [1, 'Реакция на дуновение', 'Подуешь в микрофон — зажмурится'],
+  [2, 'Сон экраном вниз', 'Перевернёшь стеклом вниз — уснёт'],
+  [3, 'Голос и звуки', 'Пищит, мурлычет и ворчит'],
+  [4, 'Зарядка = еда', 'На кабеле радуется и наедается'],
+  [6, 'Громкие звуки', 'Реакция на хлопки рядом']
+];
+
+if (location.protocol === 'file:') $('file-proto-warn').hidden = false;
+
+const fmtBytes = b => !b ? '—' : b >= 1048576 ? (b / 1048576).toFixed(2) + ' МБ' : Math.round(b / 1024) + ' КБ';
+
+async function loadMeta() {
+  if (location.protocol === 'file:') return;
+  try {
+    const [mRes, bRes] = await Promise.all([
+      fetch('./manifest.json', { cache: 'no-store' }),
+      fetch('./build-info.json', { cache: 'no-store' }).catch(() => null)
+    ]);
+    const manifest = await mRes.json();
+    const info = bRes && bRes.ok ? await bRes.json() : null;
+    $('fw-ver').textContent = 'v' + (manifest.version || '2.0.0');
+    if (info && info.built_at) {
+      $('fw-date').textContent = info.built_at.slice(0, 10);
+      $('fw-size').textContent = fmtBytes(info.total_bytes);
+    } else {
+      $('fw-date').textContent = 'локально';
+      $('fw-size').textContent = '—';
+    }
+    const parts = (info && info.parts) || (manifest.builds?.[0]?.parts || []).map(p => ({
+      name: p.path.split('/').pop(),
+      path: p.path,
+      offset: p.offset,
+      offset_hex: '0x' + p.offset.toString(16),
+      size_bytes: 0
+    }));
+    $('parts-body').innerHTML = parts.map(p =>
+      `<tr><td><code>${p.name}</code></td><td>${ROLES[p.name] || 'Компонент'}</td><td><code>${p.offset_hex}</code> (${p.offset})</td><td>${fmtBytes(p.size_bytes)}</td><td><a href="./${p.path}" download="${p.name}">.bin</a></td></tr>`
+    ).join('');
+
+    const fwPath = manifest.builds?.[0]?.parts?.slice(-1)[0]?.path;
+    if (fwPath) {
+      const head = await fetch('./' + fwPath, { method: 'HEAD', cache: 'no-store' }).catch(() => ({ ok: false }));
+      if (!head.ok) {
+        $('no-bin-warn').hidden = false;
+        $('flash-btn').disabled = true;
+        $('status-pill').textContent = 'Бинарники firmware/*.bin отсутствуют';
+        $('status-pill').className = 'status-pill err';
+      }
+    }
+  } catch (err) {
+    $('status-pill').textContent = 'Ошибка чтения manifest.json';
+    $('status-pill').className = 'status-pill err';
+  }
+}
+
+document.querySelectorAll('.tabs button').forEach(btn => {
+  btn.onclick = () => {
+    const tab = btn.dataset.tab;
+    document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('on', b === btn));
+    $('tab-flash').style.display = tab === 'flash' ? 'grid' : 'none';
+    $('tab-setup').style.display = tab === 'setup' ? 'grid' : 'none';
+    $('tab-setup').hidden = tab !== 'setup';
+    $('tab-debug').style.display = tab === 'debug' ? 'grid' : 'none';
+    $('tab-debug').hidden = tab !== 'debug';
+    if (tab === 'debug') drawFpsChart();
+  };
+});
+
+const installer = $('installer');
+const STATE_LABELS = {
+  initializing: ['Подключение к порту…', 'busy', 10],
+  preparing: ['Подготовка прошивки…', 'busy', 20],
+  erasing: ['Очистка области Flash…', 'busy', 35],
+  writing: ['Запись прошивки… не отключайте кабель', 'busy', 75],
+  finished: ['Готово! Пипа перезагружается', 'ok', 100],
+  error: ['Ошибка прошивки — проверьте кабель и BOOT', 'err', 0]
+};
+installer.addEventListener('state-changed', ev => {
+  const st = ev.detail?.state;
+  const info = STATE_LABELS[st];
+  if (!info) return;
+  $('status-pill').textContent = info[0];
+  $('status-pill').className = 'status-pill ' + info[1];
+  $('progress-bar').style.width = info[2] + '%';
+});
+
+/* ---------- USB live setup (Web Serial 0x303A) ---------- */
+let port = null, reader = null, cfg = null, askTimer = null;
+const enc = new TextEncoder();
+
+for (const [f, name, note] of FEATS) {
+  $('feat-list').insertAdjacentHTML('beforeend',
+    `<label class="toggle"><div>${name}<small>${note}</small></div><input type="checkbox" data-feat="${f}"></label>`);
+}
+
+async function sendCmd(cmd) {
+  if (!port || !port.writable) return;
+  const w = port.writable.getWriter();
+  try { await w.write(enc.encode(cmd + '\n')); }
+  finally { w.releaseLock(); }
+}
+
+function setPersonaActive(pid) {
+  document.querySelectorAll('#persona-picker .face-btn').forEach(b => b.classList.toggle('active', b.dataset.persona === String(pid)));
+}
+
+let colorDragUntil = 0;
+function syncColorsUi(scHex, irHex) {
+  const norm = (v, fb) => /^#?[0-9a-fA-F]{6}$/.test(String(v || '')) ? ('#' + String(v).replace('#', '').toLowerCase()) : fb;
+  const sc = norm(scHex, '#8b3dff');
+  const ir = norm(irHex, '#ffe135');
+  $('pick-sclera').value = sc;
+  $('pick-iris').value = ir;
+  $('hex-sclera').textContent = sc.toUpperCase();
+  $('hex-iris').textContent = ir.toUpperCase();
+  document.documentElement.style.setProperty('--sclera', sc);
+  document.documentElement.style.setProperty('--iris', ir);
+}
+
+function applyConfig(c) {
+  cfg = c;
+  $('live-ver').textContent = c.ver ? 'v' + c.ver : '—';
+  $('cfg-bright').value = c.bright ?? 80;
+  $('cfg-bright-out').textContent = (c.bright ?? 80) + '%';
+  $('cfg-power').value = [15, 30, 60, 120, 300, 0].includes(c.power) ? c.power : 30;
+  $('cfg-eco').checked = !!c.eco;
+  if (c.sclera && c.iris && Date.now() > colorDragUntil) syncColorsUi(c.sclera, c.iris);
+  const pid = Array.isArray(c.personas) && c.personas[c.persona ?? 0]?.id;
+  if (pid) setPersonaActive(pid);
+  if (Array.isArray(c.feat)) {
+    for (const [f] of FEATS) {
+      const el = document.querySelector(`[data-feat="${f}"]`);
+      if (el) el.checked = !!c.feat[f];
+    }
+  }
+}
+
+const fpsHist = [], fmsHist = [], logLines = [];
+
+function fpsClass(fps) {
+  return fps >= 55 ? 'ok' : fps >= 35 ? 'warn' : 'err';
+}
+
+function drawFpsChart() {
+  const c = $('fps-chart');
+  if (!c) return;
+  const g = c.getContext('2d'), W = c.width, H = c.height;
+  g.clearRect(0, 0, W, H);
+  g.strokeStyle = '#1f212b';
+  g.lineWidth = 1;
+  for (const target of [30, 60]) {
+    const y = H - 12 - (target / 65) * (H - 24);
+    g.beginPath();
+    g.setLineDash([5, 5]);
+    g.moveTo(0, y);
+    g.lineTo(W, y);
+    g.stroke();
+    g.setLineDash([]);
+    g.fillStyle = '#737688';
+    g.font = '12px monospace';
+    g.fillText(target + ' FPS', 8, y - 4);
+  }
+  if (!fpsHist.length) return;
+  const stepX = (W - 20) / 59;
+  const plot = (arr, maxVal, col) => {
+    g.strokeStyle = col;
+    g.lineWidth = 2.5;
+    g.beginPath();
+    arr.forEach((v, i) => {
+      const x = 10 + i * stepX;
+      const y = H - 12 - Math.min(1, Math.max(0, v / maxVal)) * (H - 24);
+      if (i === 0) g.moveTo(x, y);
+      else g.lineTo(x, y);
+    });
+    g.stroke();
+  };
+  plot(fmsHist, 33.3, '#ffb020');
+  plot(fpsHist, 65, '#34c759');
+}
+
+function appendLog(line) {
+  logLines.push(line);
+  if (logLines.length > 80) logLines.shift();
+  const box = $('dbg-log');
+  box.textContent = logLines.join('\n');
+  box.scrollTop = box.scrollHeight;
+}
+
+function onSerialLine(line) {
+  appendLog(line);
+  try {
+    if (line.startsWith('@S ')) {
+      const s = JSON.parse(line.slice(3));
+      $('live-mood').textContent = s.m || '—';
+      $('live-bat').textContent = s.bat >= 0 ? `${s.bat}%${s.ch ? ' ⚡' : ''}` : '—';
+      $('live-persona').textContent = s.pid || String(s.per ?? '—');
+      if (s.pid) setPersonaActive(s.pid);
+      if (s.sc && s.ir && Date.now() > colorDragUntil) syncColorsUi(s.sc, s.ir);
+
+      const fps = typeof s.fps === 'number' ? s.fps : null;
+      if (fps !== null) {
+        const cls = fpsClass(fps);
+        $('hero-fps').hidden = false;
+        $('hero-fps').textContent = fps.toFixed(1) + ' FPS';
+        $('hero-fps').className = 'status-pill ' + cls;
+        $('dbg-fps').textContent = fps.toFixed(1) + ' FPS';
+        $('dbg-fps').className = 'fps-big ' + cls;
+        fpsHist.push(fps);
+        if (fpsHist.length > 60) fpsHist.shift();
+      }
+      const fms = typeof s.fms === 'number' ? s.fms : 0;
+      fmsHist.push(fms);
+      if (fmsHist.length > 60) fmsHist.shift();
+      drawFpsChart();
+
+      const worst = Array.isArray(s.fw) ? s.fw[0] : 0;
+      $('dbg-fms').textContent = `${fms.toFixed(1)} / ${worst} мс`;
+      $('dbg-draw').textContent = s.draw !== undefined ? `${s.draw.toFixed(1)} мс (${s.b0.toFixed(1)}/${s.b1.toFixed(1)})` : '—';
+      $('dbg-lvgl').textContent = s.rnd !== undefined ? `${s.rnd.toFixed(1)} / ${s.ref.toFixed(1)} мс` : '—';
+      $('dbg-qspi').textContent = s.te !== undefined ? `${s.te.toFixed(1)} мс / ${s.mbs.toFixed(1)} МБ/с` : '—';
+      $('dbg-mem').textContent = s.ram !== undefined ? `${Math.round(s.ram / 1024)} К / ${(s.psram / 1048576).toFixed(1)} М` : '—';
+      $('dbg-state').textContent = `${s.scr || '—'} · ${s.m || '—'} · ${s.pid || ''}`;
+      $('dbg-sub').textContent = `Последнее обновление: ${new Date().toLocaleTimeString()} · шаги: ${s.st ?? 0}`;
+    } else if (line.startsWith('@C ')) {
+      applyConfig(JSON.parse(line.slice(3)));
+    }
+  } catch (_) {}
+}
+
+async function readLoop() {
+  const dec = new TextDecoder();
+  let acc = '';
+  try {
+    while (port && port.readable) {
+      reader = port.readable.getReader();
+      for (;;) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        acc += dec.decode(value, { stream: true });
+        let i;
+        while ((i = acc.indexOf('\n')) >= 0) {
+          onSerialLine(acc.slice(0, i).replace(/\r$/, ''));
+          acc = acc.slice(i + 1);
+        }
+      }
+      reader.releaseLock();
+    }
+  } catch (_) {}
+  reader = null;
+}
+
+function syncUsbUi(connected, msg, cls) {
+  $('usb-disconnect').hidden = !connected;
+  $('dbg-disconnect').hidden = !connected;
+  $('port-busy-warn').hidden = !connected;
+  $('flash-btn').disabled = connected || !$('no-bin-warn').hidden;
+  $('usb-status').textContent = msg;
+  $('usb-status').className = 'status-pill ' + cls;
+  $('dbg-status').textContent = msg;
+  $('dbg-status').className = 'status-pill ' + cls;
+  if (!connected) $('hero-fps').hidden = true;
+}
+
+async function disconnectUsb() {
+  if (askTimer) { clearInterval(askTimer); askTimer = null; }
+  const p = port;
+  port = null;
+  if (reader) { try { await reader.cancel(); } catch (_) {} }
+  if (p) { try { await p.close(); } catch (_) {} }
+  syncUsbUi(false, 'Отключён', '');
+}
+
+async function connectUsb() {
+  if (!('serial' in navigator)) {
+    syncUsbUi(false, 'Web Serial не поддерживается браузером', 'err');
+    return;
+  }
+  try {
+    const p = await navigator.serial.requestPort({ filters: [{ usbVendorId: 0x303a }] });
+    await p.open({ baudRate: 115200 });
+    try { await p.setSignals({ dataTerminalReady: false, requestToSend: false }); } catch (_) {}
+    port = p;
+    cfg = null;
+    syncUsbUi(true, 'Подключено по USB-C', 'ok');
+    readLoop();
+    if (askTimer) clearInterval(askTimer);
+    askTimer = setInterval(() => { if (cfg || !port) clearInterval(askTimer); else sendCmd('config'); }, 800);
+    sendCmd('config');
+  } catch (err) {
+    if (err.name !== 'NotFoundError') syncUsbUi(false, 'Ошибка: ' + err.message, 'err');
+  }
+}
+
+$('usb-connect').onclick = connectUsb;
+$('dbg-connect').onclick = connectUsb;
+$('usb-disconnect').onclick = disconnectUsb;
+$('dbg-disconnect').onclick = disconnectUsb;
+$('dbg-hud-on').onclick = () => sendCmd('dev 1');
+$('dbg-hud-off').onclick = () => sendCmd('dev 0');
+$('dbg-send').onclick = () => {
+  const v = $('dbg-input').value.trim();
+  if (!v) return;
+  appendLog('> ' + v);
+  sendCmd(v);
+  $('dbg-input').value = '';
+};
+$('dbg-input').onkeydown = ev => { if (ev.key === 'Enter') $('dbg-send').click(); };
+$('dbg-clear').onclick = () => { logLines.length = 0; $('dbg-log').textContent = ''; };
+let colorTimer = null;
+function pushColors(immediate) {
+  const sc = $('pick-sclera').value.replace('#', '').toUpperCase();
+  const ir = $('pick-iris').value.replace('#', '').toUpperCase();
+  syncColorsUi(sc, ir);
+  colorDragUntil = Date.now() + 500;
+  if (immediate) {
+    if (colorTimer) { clearTimeout(colorTimer); colorTimer = null; }
+    sendCmd(`color ${sc} ${ir}`);
+  } else if (!colorTimer) {
+    colorTimer = setTimeout(() => { colorTimer = null; sendCmd(`color ${$('pick-sclera').value.slice(1)} ${$('pick-iris').value.slice(1)}`); }, 80);
+  }
+}
+$('pick-sclera').oninput = () => pushColors(false);
+$('pick-iris').oninput = () => pushColors(false);
+$('pick-sclera').onchange = () => pushColors(true);
+$('pick-iris').onchange = () => pushColors(true);
+$('btn-reset-starboy').onclick = () => {
+  syncColorsUi('#8b3dff', '#ffe135');
+  sendCmd('color 8B3DFF FFE135');
+};
+$('persona-picker').onclick = ev => {
+  const btn = ev.target.closest('.face-btn');
+  if (!btn) return;
+  setPersonaActive(btn.dataset.persona);
+  sendCmd('persona ' + btn.dataset.persona);
+};
+$('cfg-bright').oninput = ev => { $('cfg-bright-out').textContent = ev.target.value + '%'; };
+$('cfg-bright').onchange = ev => sendCmd('bright ' + ev.target.value);
+$('cfg-power').onchange = ev => sendCmd('power ' + ev.target.value);
+$('cfg-eco').onchange = ev => sendCmd('eco ' + (ev.target.checked ? 1 : 0));
+$('feat-list').onchange = ev => {
+  const f = ev.target.dataset.feat;
+  if (f !== undefined) sendCmd(`feat ${f} ${ev.target.checked ? 1 : 0}`);
+};
+
+loadMeta();
+</script>
+</body>
+</html>
