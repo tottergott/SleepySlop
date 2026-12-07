@@ -146,9 +146,32 @@ static const persona_def_t personas[PIP_PERSONA_COUNT] = {
     [PIP_PERSONA_RAGE]       = {"rage",       "Ярость",     PIP_RAGE,       true,  0xFF2A1F},
 };
 
+typedef struct {
+    const char *id;
+    const char *name;
+    uint32_t accent;
+} pupil_def_t;
+
+static const pupil_def_t pupils[PIP_PUPIL_COUNT] = {
+    [PIP_PUPIL_NORMAL] = {"normal", "Обычные",   0xFFE135},
+    [PIP_PUPIL_CAT]    = {"cat",    "Кошачьи",   0xFF9F0A},
+    [PIP_PUPIL_SMALL]  = {"small",  "Маленькие", 0xFF453A},
+    [PIP_PUPIL_BIG]    = {"big",    "Большие",   0x5AC8FA},
+    [PIP_PUPIL_STAR]   = {"star",   "Звёздочки", 0xFFD60A},
+};
+
 static uint16_t rgb565_888(uint32_t rgb)
 {
     return (uint16_t)(((rgb >> 8) & 0xF800) | ((rgb >> 5) & 0x07E0) | ((rgb >> 3) & 0x001F));
+}
+
+static uint16_t tint565(uint32_t rgb, float tr, float tg, float tb)
+{
+    uint16_t c = rgb565_888(rgb);
+    int r5 = (int)(((c >> 11) & 31) * tr + 0.5f);
+    int g6 = (int)(((c >> 5) & 63) * tg + 0.5f);
+    int b5 = (int)((c & 31) * tb + 0.5f);
+    return (uint16_t)(r5 << 11 | g6 << 5 | b5);
 }
 
 static shape_t mood_shape(const mood_def_t *m)
@@ -179,11 +202,13 @@ static struct {
     uint32_t last_swap;
     face_t face;
     imu_t imu;
-    int mood, shown, persona, direct_wait;
-    uint32_t sclera_rgb, iris_rgb;
-    bool colors_set;
+    int mood, shown, persona, pupil, direct_wait;
+    uint32_t sclera_rgb, iris_rgb, sclera2_rgb, iris2_rgb;
+    bool colors_set, colors2_set, hetero;
     float toast_left;
     void (*on_color_change)(uint32_t sclera_rgb, uint32_t iris_rgb);
+    void (*on_hetero_change)(bool on, uint32_t sclera2_rgb, uint32_t iris2_rgb);
+    void (*on_pupil_change)(int idx);
     void (*on_persona_change)(int idx);
     /* reaction: a mood shown for a while on top of the base mood */
     int react_mood;
@@ -213,6 +238,8 @@ static struct {
     int fx_shown;
     float spawn_t;
     float t, blink_t, next_blink, next_look, tgx, tgy, idle_roll, beat;
+    int idle_act, last_idle_act;
+    float idle_t, next_idle_act, idle_dy, idle_lid, idle_yaw;
     float micro_x, micro_y, next_micro;
     bool touching, petting;
     float fx, fy, path, frame_ms;
@@ -221,7 +248,24 @@ static struct {
 } s = {.bat_pct = -1, .intro = -1, .last_bang = -10}; /* the battery is unknown until the power chip says */
 
 static float frand(float a, float b) { return a + (b - a) * (float)lv_rand(0, 10000) / 10000.0f; }
+static float wrap_pi(float a)
+{
+    const float two_pi = 6.28318530718f;
+    a = fmodf(a + 3.14159265359f, two_pi);
+    if (a < 0.0f) a += two_pi;
+    return a - 3.14159265359f;
+}
 static void blink(void) { s.blink_t = 0; }
+void pip_wink(void) { if (s.wink_t < 0) s.wink_t = 0; }
+void pip_idle_play(int kind)
+{
+    int k = (kind >= 1 && kind < PIP_IDLE_COUNT) ? kind : (1 + (int)lv_rand(0, PIP_IDLE_COUNT - 2));
+    s.idle_act = k;
+    s.last_idle_act = k;
+    s.idle_t = 0.0f;
+    s.next_idle_act = frand(5.5f, 9.5f);
+    s.react_mood = -1;
+}
 const char *pip_mood_name(int mood) { return moods[mood].name; }
 
 int pip_find_mood(const char *name)
@@ -433,8 +477,16 @@ static void apply_face_palette(void)
         s.iris_rgb = PIP_DEFAULT_IRIS;
         s.colors_set = true;
     }
+    if (!s.colors2_set) {
+        s.sclera2_rgb = PIP_DEFAULT_SCLERA2;
+        s.iris2_rgb = PIP_DEFAULT_IRIS2;
+        s.colors2_set = true;
+    }
     s.face.color = rgb565_888(s.sclera_rgb);
     s.face.pupil_color = rgb565_888(s.iris_rgb);
+    s.face.color2 = rgb565_888(s.sclera2_rgb);
+    s.face.pupil_color2 = rgb565_888(s.iris2_rgb);
+    s.face.hetero = s.hetero ? 1 : 0;
     s.face.blush_color = 0xFA6D; /* #FF4D6D */
     s.face.heart_color = 0xF8AF; /* #FF1777 */
 }
@@ -478,6 +530,84 @@ uint32_t pip_iris_color(void)
 
 void pip_on_color_change(void (*cb)(uint32_t sclera_rgb, uint32_t iris_rgb)) { s.on_color_change = cb; }
 
+static void ensure_colors2(void)
+{
+    if (!s.colors2_set) {
+        s.sclera2_rgb = PIP_DEFAULT_SCLERA2;
+        s.iris2_rgb = PIP_DEFAULT_IRIS2;
+        s.colors2_set = true;
+    }
+}
+
+void pip_set_colors2(uint32_t sclera2_rgb, uint32_t iris2_rgb)
+{
+    uint32_t sc = sclera2_rgb & 0xFFFFFFU, ir = iris2_rgb & 0xFFFFFFU;
+    bool changed = !s.colors2_set || sc != s.sclera2_rgb || ir != s.iris2_rgb;
+    s.sclera2_rgb = sc;
+    s.iris2_rgb = ir;
+    s.colors2_set = true;
+    apply_face_palette();
+    if (s.canvas) s.squash.v -= 1.5f;
+    if (changed && s.on_hetero_change) s.on_hetero_change(s.hetero, s.sclera2_rgb, s.iris2_rgb);
+}
+
+uint32_t pip_sclera2_color(void) { ensure_colors2(); return s.sclera2_rgb; }
+uint32_t pip_iris2_color(void) { ensure_colors2(); return s.iris2_rgb; }
+
+void pip_set_hetero(bool on)
+{
+    ensure_colors2();
+    bool changed = on != s.hetero;
+    s.hetero = on;
+    apply_face_palette();
+    if (!s.canvas) return;
+    s.squash.v -= 2.0f;
+    if (changed) say(VOICE_TICK);
+    if (changed && s.toast) {
+        lv_label_set_text(s.toast, th_label(on ? "Гетерохромия" : "Один цвет"));
+        lv_obj_set_style_text_color(s.toast, lv_color_hex(on ? s.iris2_rgb : s.iris_rgb), 0);
+        lv_obj_remove_flag(s.toast, LV_OBJ_FLAG_HIDDEN);
+        s.toast_left = 1.6f;
+    }
+    if (changed && s.on_hetero_change) s.on_hetero_change(s.hetero, s.sclera2_rgb, s.iris2_rgb);
+}
+
+bool pip_hetero_on(void) { return s.hetero; }
+void pip_on_hetero_change(void (*cb)(bool on, uint32_t sclera2_rgb, uint32_t iris2_rgb)) { s.on_hetero_change = cb; }
+
+int pip_pupil_count(void) { return PIP_PUPIL_COUNT; }
+int pip_pupil_index(void) { return s.pupil; }
+const char *pip_pupil_id(int idx) { return pupils[(idx % PIP_PUPIL_COUNT + PIP_PUPIL_COUNT) % PIP_PUPIL_COUNT].id; }
+const char *pip_pupil_name(int idx) { return pupils[(idx % PIP_PUPIL_COUNT + PIP_PUPIL_COUNT) % PIP_PUPIL_COUNT].name; }
+uint32_t pip_pupil_accent(int idx) { return pupils[(idx % PIP_PUPIL_COUNT + PIP_PUPIL_COUNT) % PIP_PUPIL_COUNT].accent; }
+
+int pip_find_pupil(const char *id)
+{
+    if (!id) return -1;
+    for (int i = 0; i < PIP_PUPIL_COUNT; i++)
+        if (!strcmp(pupils[i].id, id)) return i;
+    return -1;
+}
+
+void pip_set_pupil(int idx)
+{
+    int next = (idx % PIP_PUPIL_COUNT + PIP_PUPIL_COUNT) % PIP_PUPIL_COUNT;
+    bool changed = next != s.pupil;
+    s.pupil = next;
+    if (!s.canvas) return;
+    s.squash.v -= 2.5f;
+    if (changed) say(VOICE_TICK);
+    if (changed && s.toast) {
+        lv_label_set_text(s.toast, th_label(pupils[next].name));
+        lv_obj_set_style_text_color(s.toast, lv_color_hex(pupils[next].accent), 0);
+        lv_obj_remove_flag(s.toast, LV_OBJ_FLAG_HIDDEN);
+        s.toast_left = 1.6f;
+    }
+    if (changed && s.on_pupil_change) s.on_pupil_change(s.pupil);
+}
+
+void pip_on_pupil_change(void (*cb)(int idx)) { s.on_pupil_change = cb; }
+
 int pip_persona_count(void) { return PIP_PERSONA_COUNT; }
 int pip_persona_index(void) { return s.persona; }
 const char *pip_persona_id(int idx) { return personas[(idx % PIP_PERSONA_COUNT + PIP_PERSONA_COUNT) % PIP_PERSONA_COUNT].id; }
@@ -517,7 +647,7 @@ static void imu_handle(int ev, float ax, float ay, float az, float dt)
     /* picked up? gravity, smoothed, against how he lay when he dozed off */
     float k = fminf(1, dt * 5);
     pw.lp[0] += (ax - pw.lp[0]) * k, pw.lp[1] += (ay - pw.lp[1]) * k, pw.lp[2] += (az - pw.lp[2]) * k;
-    if (s.imu.energy > 0.35f) pw.idle = 0; /* handled, not just carried */
+    if (s.imu.energy > 0.35f || (s.imu.has_gyro && fabsf(s.imu.gy) > 0.35f)) pw.idle = 0; /* handled or turned vertically */
     if (pw.dozed) {
         float d = pw.lp[0] * pw.g[0] + pw.lp[1] * pw.g[1] + pw.lp[2] * pw.g[2];
         float n = sqrtf((pw.lp[0] * pw.lp[0] + pw.lp[1] * pw.lp[1] + pw.lp[2] * pw.lp[2]) * (pw.g[0] * pw.g[0] + pw.g[1] * pw.g[1] + pw.g[2] * pw.g[2]));
@@ -531,7 +661,7 @@ static void imu_handle(int ev, float ax, float ay, float az, float dt)
         react(r >= 0 ? r : PIP_SURPRISED, 1.5f, "woke up");
         blink();
     }
-    if ((ev & IMU_UPSIDE) && !s.pet.asleep) react(PIP_PUZZLED, INFINITY, "upside down"); /* the world turned over */
+    if ((ev & IMU_UPSIDE) && !s.pet.asleep) react(PIP_PUZZLED, 1.8f, "upside down"); /* brief surprise, then eyes keep floating upright */
     if ((ev & IMU_UPRIGHT) && s.react_mood >= 0 && !strcmp(s.react_name, "upside down")) s.react_left = 0;
     if ((ev & IMU_FALL) && !s.pet.asleep) { pet_event(&s.pet, PET_FRIGHT); react(PIP_SHOCKED, 2.0f, "dropped"); }
     if ((ev & IMU_SHAKE) && !s.imu.face_down && FEAT(PIP_F_SHAKE)) {
@@ -573,14 +703,17 @@ static part_t *free_part(part_t *pool, int n)
     return NULL;
 }
 
-static void launch(part_t *p, float x, float y, float vx, float vy, float life)
+static void launch(part_t *p, float x, float y, float vx, float vy, float life, bool is_label)
 {
     *p = (part_t){p->o, x, y, vx, vy, life, life};
+    lv_obj_set_pos(p->o, (int32_t)x - lv_obj_get_width(p->o) / 2, (int32_t)y - lv_obj_get_height(p->o) / 2);
+    if (is_label) lv_obj_set_style_text_opa(p->o, 0, 0);
+    else lv_obj_set_style_bg_opa(p->o, 0, 0);
     lv_obj_remove_flag(p->o, LV_OBJ_FLAG_HIDDEN);
 }
 
-/* move and fade (no shrinking: a scaled object is drawn through a layer, slow on the board) */
-static void animate(part_t *pool, int n, float dt)
+/* Move and fade via text_opa / bg_opa directly (avoids ARGB8888 layer allocation artifacts over RGB565_SWAPPED) */
+static void animate(part_t *pool, int n, float dt, bool is_label)
 {
     for (int i = 0; i < n; i++) {
         part_t *p = &pool[i];
@@ -589,10 +722,20 @@ static void animate(part_t *pool, int n, float dt)
         p->x += p->vx * dt;
         p->y += p->vy * dt;
         float k = p->life / p->max, age = p->max - p->life;
-        float opa = fminf(1, age / 0.12f) * fminf(1, k / 0.4f);
-        lv_obj_set_style_opa(p->o, (lv_opa_t)(opa * 255), 0);
+        lv_opa_t opa = (lv_opa_t)(fminf(1, age / 0.12f) * fminf(1, k / 0.4f) * 255);
+        if (is_label) lv_obj_set_style_text_opa(p->o, opa, 0);
+        else lv_obj_set_style_bg_opa(p->o, opa, 0);
         lv_obj_set_pos(p->o, (int32_t)p->x - lv_obj_get_width(p->o) / 2, (int32_t)p->y - lv_obj_get_height(p->o) / 2);
     }
+}
+
+static bool particles_alive(void)
+{
+    for (int i = 0; i < N_SWEAR; i++)
+        if (swear[i].life > 0 || (swear[i].o && !lv_obj_has_flag(swear[i].o, LV_OBJ_FLAG_HIDDEN))) return true;
+    for (int i = 0; i < N_DROPS; i++)
+        if (drops[i].life > 0 || (drops[i].o && !lv_obj_has_flag(drops[i].o, LV_OBJ_FLAG_HIDDEN))) return true;
+    return false;
 }
 
 static lv_obj_t *sprite(lv_obj_t *parent, int w, int h, void (*draw)(uint32_t *, int, int))
@@ -622,17 +765,17 @@ static void effects(int fx, float dt)
         char t[2] = {glyphs[lv_rand(0, sizeof glyphs - 2)], 0};
         lv_label_set_text(p->o, t);
         lv_obj_set_style_text_color(p->o, lv_color_hex(colors[lv_rand(0, 3)]), 0);
-        launch(p, SCR / 2 + frand(-35, 35), 372, frand(-55, 55), frand(-130, -90), frand(1.2f, 1.7f));
+        launch(p, SCR / 2 + frand(-35, 35), 372, frand(-55, 55), frand(-130, -90), frand(1.2f, 1.7f), true);
         s.spawn_t = 5.0f; /* one curse at a time, with its beep */
         if (s.t - s.last_voice > 1) say(VOICE_CENSOR);
     }
     if (fx == FX_RAIN && s.spawn_t <= 0 && (p = free_part(drops, N_DROPS))) {
         float cx = lv_obj_get_x(s.rain_cloud);
-        launch(p, cx + frand(30, 140), 92, -25, frand(300, 360), 1.0f);
+        launch(p, cx + frand(30, 140), 92, -25, frand(300, 360), 1.0f, false);
         s.spawn_t = frand(0.03f, 0.08f);
     }
-    animate(swear, N_SWEAR, dt);
-    animate(drops, N_DROPS, dt);
+    animate(swear, N_SWEAR, dt, true);
+    animate(drops, N_DROPS, dt, false);
     if (s.rain_cloud && fx == FX_RAIN)
         lv_obj_set_pos(s.rain_cloud, SCR / 2 - 85 + (int32_t)(sinf(s.t * 0.7f) * 10), 26); /* the cloud drifts a little */
 }
@@ -658,16 +801,20 @@ static void step(float dt, const mood_def_t *m, bool dizzy)
 
     /* the eyes smoothly glide to the target, the head follows with soft damping */
     float lean = s.eco ? 0 : 1; /* saving energy the eyes hold still instead of rolling with every tilt */
-    float tx = s.tgx + m->gx + s.imu.tilt_x * 1.1f * lean, ty = s.tgy + m->gy + s.imu.tilt_y * 0.9f * lean; /* eyes roll downhill */
+    float user_turn = fminf(1.0f, (fabsf(s.imu.tilt_x) + fabsf(s.imu.tilt_y)) * 1.4f) * lean;
+    float tx = s.tgx * (1.0f - 0.75f * user_turn) + m->gx + s.imu.tilt_x * 1.15f * lean;
+    float ty = s.tgy * (1.0f - 0.75f * user_turn) + m->gy + s.imu.tilt_y * 0.95f * lean; /* eyes follow tilt & vertical yaw */
     tx = fmaxf(-1.2f, fminf(1.2f, tx));
     ty = fmaxf(-1.0f, fminf(1.0f, ty));
-    float eye_k = 580 * (1 - 0.7f * slow), head_k = 65 * (1 - 0.6f * slow);
+    float eye_k = 680 * (1 - 0.65f * slow), head_k = 95 * (1 - 0.55f * slow);
     float sway = s.t * 1.4f; /* nausea circles, respectful nods */
     spring(&s.look_x, tx * 0.9f, eye_k, 0.90f, dt);
     spring(&s.look_y, ty * 0.6f, eye_k, 0.90f, dt);
     spring(&s.head_yaw, tx * 0.7f + m->sway_x * sinf(sway), head_k, 0.92f, dt);
     spring(&s.head_pitch, ty * 0.3f + m->sway_y * cosf(sway), head_k, 0.92f, dt);
-    spring(&s.head_roll, m->head_roll + s.idle_roll, 36, 0.90f, dt);
+    float roll_to = m->head_roll + s.idle_roll + s.imu.tilt_roll * lean;
+    spring(&s.head_roll, s.head_roll.x + wrap_pi(roll_to - s.head_roll.x), 46.0f, 0.74f, dt);
+    s.head_roll.x = wrap_pi(s.head_roll.x);
 }
 
 static void power(float dt)
@@ -782,13 +929,90 @@ static void update(float dt)
     }
     if (mood == PIP_LOVE && (s.beat -= dt) <= 0) { s.squash.v += 2.2f; s.beat = 0.7f; } /* heartbeat */
 
+    s.idle_dy = 0.0f;
+    s.idle_lid = 0.0f;
+    s.idle_yaw = 0.0f;
+    if (s.touching || !awake || s.react_mood >= 0 || mood == PIP_DIZZY || s.imu.energy > 0.25f ||
+        (fabsf(s.imu.tilt_x) > 0.45f && !s.eco)) {
+        s.idle_act = 0;
+        s.idle_t = 0.0f;
+    }
+    if (awake && !s.eco && !s.touching && s.react_mood < 0 && mood != PIP_DIZZY && s.idle_act == 0) {
+        if ((s.next_idle_act -= dt) <= 0.0f) {
+            int pick = 1 + (int)lv_rand(0, PIP_IDLE_COUNT - 2);
+            if (pick == s.last_idle_act) pick = 1 + (pick % (PIP_IDLE_COUNT - 1));
+            s.idle_act = pick;
+            s.last_idle_act = pick;
+            s.idle_t = 0.0f;
+            s.next_idle_act = frand(5.5f, 9.5f);
+        }
+    }
     if (s.touching && !s.petting) {
-        s.tgx = (s.fx - SCR / 2) / 160.0f;
-        s.tgy = (s.fy - SCR / 2) / 160.0f;
+        float dx = (s.fx - SCR / 2) / 160.0f, dy = (s.fy - SCR / 2) / 160.0f;
+        float chr = cosf(s.head_roll.x), shr = sinf(s.head_roll.x);
+        s.tgx = dx * chr + dy * shr;
+        s.tgy = -dx * shr + dy * chr;
     } else if (mood == PIP_DIZZY) {
         s.tgx = cosf(s.t * 6) * 0.6f;
         s.tgy = sinf(s.t * 6) * 0.4f;
         s.idle_roll = sinf(s.t * 2.5f) * 0.25f;
+    } else if (s.idle_act > 0) {
+        float pt = s.idle_t;
+        s.idle_t += dt;
+        float it = s.idle_t;
+        const float PI_F = 3.14159265f;
+        if (s.idle_act == PIP_IDLE_CURIOUS) {
+            float dur = 2.2f;
+            s.idle_roll = 0.22f * sinf(PI_F * fminf(1.0f, it / dur));
+            s.tgx = 0.45f, s.tgy = -0.35f;
+            if (pt < 0.20f && it >= 0.20f) s.squash.v += 1.6f;
+            if ((pt < 0.55f && it >= 0.55f) || (pt < 1.05f && it >= 1.05f)) blink();
+            if (it >= dur) { s.idle_act = 0; s.idle_roll = 0.0f; }
+        } else if (s.idle_act == PIP_IDLE_SCAN) {
+            float dur = 2.8f;
+            s.idle_lid = 0.24f;
+            if (it < 0.9f) { s.tgx = -1.05f; s.tgy = 0.05f; s.idle_roll = -0.06f; }
+            else if (it < 1.9f) { s.tgx = 1.05f; s.tgy = 0.05f; s.idle_roll = 0.06f; }
+            else { s.tgx = 0.0f; s.tgy = 0.0f; s.idle_roll = 0.0f; }
+            if (pt < 2.0f && it >= 2.0f) blink();
+            if (it >= dur) { s.idle_act = 0; s.idle_roll = 0.0f; }
+        } else if (s.idle_act == PIP_IDLE_HOP) {
+            float dur = 1.6f;
+            if (it < 0.8f) s.idle_dy = -16.0f * fabsf(sinf(it * 2.0f * PI_F / 0.8f));
+            s.tgx = 0.0f; s.tgy = -0.15f;
+            if ((pt < 0.05f && it >= 0.05f) || (pt < 0.42f && it >= 0.42f)) s.squash.v += 2.2f;
+            if (pt < 0.85f && it >= 0.85f) pip_wink();
+            if (it >= dur) { s.idle_act = 0; s.idle_roll = 0.0f; }
+        } else if (s.idle_act == PIP_IDLE_STRETCH) {
+            float dur = 2.6f;
+            if (it < 1.2f) {
+                float p = sinf(PI_F * it / 1.2f);
+                s.idle_lid = 0.45f * p;
+                s.idle_dy = 10.0f * p;
+                s.idle_roll = -0.08f * p;
+                s.tgx = 0.0f; s.tgy = 0.35f;
+            } else {
+                s.tgx = 0.0f; s.tgy = -0.1f; s.idle_roll = 0.0f;
+            }
+            if (pt < 1.2f && it >= 1.2f) s.squash.v += 2.0f;
+            if (pt < 2.1f && it >= 2.1f) blink();
+            if (it >= dur) { s.idle_act = 0; s.idle_roll = 0.0f; }
+        } else if (s.idle_act == PIP_IDLE_SIDE_EYE) {
+            float dur = 2.2f;
+            if (it < 1.2f) { s.tgx = -0.95f; s.tgy = -0.15f; s.idle_roll = 0.14f; s.idle_lid = 0.18f; }
+            else { s.tgx = 0.0f; s.tgy = 0.0f; s.idle_roll = 0.0f; }
+            if (pt < 1.35f && it >= 1.35f) pip_wink();
+            if (it >= dur) { s.idle_act = 0; s.idle_roll = 0.0f; }
+        } else { /* PIP_IDLE_SHIMMY */
+            float dur = 1.8f;
+            float env = sinf(PI_F * fminf(1.0f, it / dur));
+            s.idle_roll = 0.16f * sinf(it * 9.0f) * env;
+            s.idle_dy = -6.0f * fabsf(sinf(it * 9.0f)) * env;
+            s.tgx = 0.35f * sinf(it * 4.5f) * env;
+            s.tgy = 0.0f;
+            if (pt < 1.45f && it >= 1.45f) blink();
+            if (it >= dur) { s.idle_act = 0; s.idle_roll = 0.0f; }
+        }
     } else if ((s.next_look -= dt) <= 0) {
         bool centre = lv_rand(0, 100) < 25 || !awake;
         float nx = centre ? 0 : (lv_rand(0, 1) ? 1 : -1) * frand(0.4f, 1.1f) * amp, ny = centre ? 0 : frand(-0.6f, 0.6f) * amp;
@@ -809,7 +1033,8 @@ static void update(float dt)
     }
     s.t += dt;
 
-    float cx = SCR / 2, cy = SCR / 2 + sinf(s.t * (awake ? 1.6f : 0.9f)) * (awake ? 2.5f : 5.0f);
+    float cx = SCR / 2, cy = SCR / 2;
+    float bob = sinf(s.t * (awake ? 1.6f : 0.9f)) * (awake ? 2.5f : 5.0f) + s.idle_dy;
     float swing = sinf(s.t * 13); /* yes / no: the head swings about twice a second, the pupils stay on you */
     float hy = s.head_yaw.x + s.wag.x * swing, hp = s.head_pitch.x + s.nod.x * swing, hr = s.head_roll.x;
     float open = fmaxf(s.open.x, 0) * (1 - shut), sq = s.squash.x;
@@ -824,7 +1049,7 @@ static void update(float dt)
         eye_t *e = &s.face.eye[i];
         float phi = hy + side * SPREAD;
         float k = EYE_SCALE * (1 + 0.35f * (cosf(phi) - 0.8525f)); /* cos(SPREAD): the far eye shrinks */
-        float x0 = HEAD_R * sinf(phi), y0 = 240.0f * sinf(hp);
+        float x0 = HEAD_R * sinf(phi), y0 = 240.0f * sinf(hp) + bob;
 
         if (i) k *= 1 + m->size_asym;
         e->w = sh->w * k * (1 + 0.12f * (1 - open)) * (1 - 0.5f * sq);
@@ -837,15 +1062,40 @@ static void update(float dt)
         e->pitch = hp;
         e->roll = hr - side * sh->roll;
         e->taper = sh->taper;
-        e->lid = sh->lid;
+        e->lid = fminf(0.82f, sh->lid + s.idle_lid);
         e->tilt = -side * sh->tilt;
         e->smile = sh->smile;
         /* dizzy: each pupil circles on its own, in opposite directions */
         float dz = s.dizzy.x * 0.45f, ph = s.t * 9 * side;
         e->look_x = fmaxf(-0.85f, fminf(0.85f, s.look_x.x - e->yaw + cosf(ph) * dz - side * m->cross));
         e->look_y = fmaxf(-0.7f, fminf(0.7f, s.look_y.x - hp + sinf(ph) * dz));
-        e->pw = keep_iris ? fmaxf(sh->pw, 0.26f) : sh->pw;
-        e->ph = keep_iris ? fmaxf(sh->ph, 0.36f) : sh->ph;
+        float b_pw = keep_iris ? fmaxf(sh->pw, 0.26f) : sh->pw;
+        float b_ph = keep_iris ? fmaxf(sh->ph, 0.36f) : sh->ph;
+        e->slit = 0.0f;
+        e->star = 0.0f;
+        if (sh->heart < 0.5f && mood != PIP_OUCH) {
+            if (s.pupil == PIP_PUPIL_CAT) {
+                e->pw = fminf(fmaxf(b_pw * 0.44f, 0.11f), 0.19f);
+                e->ph = fminf(fmaxf(b_ph * 1.45f, 0.56f), 0.72f);
+                e->slit = 1.0f - fminf(fmaxf(sh->heart, 0.0f), 1.0f);
+            } else if (s.pupil == PIP_PUPIL_SMALL) {
+                e->pw = fminf(fmaxf(b_pw * 0.48f, 0.12f), 0.19f);
+                e->ph = fminf(fmaxf(b_ph * 0.48f, 0.14f), 0.22f);
+            } else if (s.pupil == PIP_PUPIL_BIG) {
+                e->pw = fminf(fmaxf(b_pw * 1.48f, 0.48f), 0.65f);
+                e->ph = fminf(fmaxf(b_ph * 1.42f, 0.54f), 0.72f);
+            } else if (s.pupil == PIP_PUPIL_STAR) {
+                e->pw = fminf(fmaxf(b_pw * 1.48f, 0.48f), 0.66f);
+                e->ph = fminf(fmaxf(b_ph * 1.42f, 0.52f), 0.70f);
+                e->star = 1.0f - fminf(fmaxf(sh->heart, 0.0f), 1.0f);
+            } else {
+                e->pw = b_pw;
+                e->ph = b_ph;
+            }
+        } else {
+            e->pw = b_pw;
+            e->ph = b_ph;
+        }
         e->square = sh->square;
         e->heart = sh->heart;
         e->glint = 0.0f;
@@ -864,15 +1114,14 @@ static void update(float dt)
         e->wob_t = s.t + i * 7.3f;
     }
 
-    uint16_t base_col = rgb565_888(s.sclera_rgb);
     float tr = fminf(fmaxf(s.tint[0].x, 0), 1);
     float tg = fminf(fmaxf(s.tint[1].x, 0), 1);
     float tb = fminf(fmaxf(s.tint[2].x, 0), 1);
-    int r5 = (int)(((base_col >> 11) & 31) * tr + 0.5f);
-    int g6 = (int)(((base_col >> 5) & 63) * tg + 0.5f);
-    int b5 = (int)((base_col & 31) * tb + 0.5f);
-    s.face.color = (uint16_t)(r5 << 11 | g6 << 5 | b5);
+    s.face.color = tint565(s.sclera_rgb, tr, tg, tb);
+    s.face.color2 = tint565(s.sclera2_rgb, tr, tg, tb);
     s.face.pupil_color = rgb565_888(s.iris_rgb);
+    s.face.pupil_color2 = rgb565_888(s.iris2_rgb);
+    s.face.hetero = s.hetero ? 1 : 0;
     s.face.blush_color = 0xFA6D;
     s.face.heart_color = 0xF8AF;
     s.face.mood_id = (uint8_t)mood;
@@ -995,9 +1244,12 @@ static void dev_paint(uint16_t *px, const face_rect_t *clip)
             if (k) dev_line(px0, py0, X, Y, green, true);
             px0 = X, py0 = Y;
         }
-        float ly = eye->y - b + eye->lid * eye->h; /* the lid */
-        dev_line(eye->x - a, ly - eye->tilt * a, eye->x + a, ly + eye->tilt * a, green, true);
-        float gx = eye->x + sinf(eye->look_x) * a, gy = eye->y + sinf(eye->look_y) * b; /* the gaze */
+        float ly = -b + eye->lid * eye->h; /* the lid in the rolled eye frame */
+        float lx1 = -a, ly1 = ly - eye->tilt * a, lx2 = a, ly2 = ly + eye->tilt * a;
+        dev_line(eye->x + lx1 * c - ly1 * sn, eye->y + lx1 * sn + ly1 * c,
+                 eye->x + lx2 * c - ly2 * sn, eye->y + lx2 * sn + ly2 * c, green, true);
+        float lgx = sinf(eye->look_x) * a, lgy = sinf(eye->look_y) * b;
+        float gx = eye->x + lgx * c - lgy * sn, gy = eye->y + lgx * sn + lgy * c; /* the gaze */
         dev_line(eye->x, eye->y, gx, gy, white, false);
         dev_line(gx - 8, gy, gx + 8, gy, white, false), dev_line(gx, gy - 8, gx, gy + 8, white, false);
     }
@@ -1090,16 +1342,16 @@ static void tick_cb(lv_timer_t *t)
     s.last_tick = lv_tick_get();
     update(fminf(el / 1000.0f, 0.1f));
     if (!on_face) { /* dark, or an app is open: keep living, skip drawing */
-        s.direct_wait = 4;
+        s.direct_wait = 6;
         s.was_direct = false;
         s.last_swap = lv_tick_get(); /* and the time away is no slow frame */
         return;
     }
     if (face_start) { /* the firmware draws the next frame in the background while LVGL shows this one */
-        bool has_overlay = dev.on || s.face_reset || s.fx_shown != FX_NONE || s.toast_left > 0 ||
+        bool has_overlay = dev.on || s.face_reset || s.fx_shown != FX_NONE || particles_alive() || s.toast_left > 0 ||
                            (s.text_shown && s.text_shown[0]) || lv_obj_has_flag(s.canvas, LV_OBJ_FLAG_HIDDEN) ||
                            lv_anim_count_running() > 0 || !face_present;
-        if (has_overlay) s.direct_wait = 4;
+        if (has_overlay) s.direct_wait = 6;
         else if (s.direct_wait > 0) s.direct_wait--;
         bool direct = !has_overlay && s.direct_wait == 0;
         if (s.was_direct && !direct) lv_obj_invalidate(s.canvas);
@@ -1115,18 +1367,22 @@ static void tick_cb(lv_timer_t *t)
             uint8_t *d = s.buf->data;
             s.buf->data = s.back->data, s.back->data = d;
             if (direct) {
-                int y1 = SCR, y2 = -1;
-                for (int i = 0; i < 5; i++) {
-                    if (s.front_rects[i].x2 >= s.front_rects[i].x1) {
-                        if (s.front_rects[i].y1 < y1) y1 = s.front_rects[i].y1;
-                        if (s.front_rects[i].y2 > y2) y2 = s.front_rects[i].y2;
+                if (!s.was_direct) {
+                    face_present((const uint16_t *)s.buf->data, 0, SCR - 1);
+                } else {
+                    int y1 = SCR, y2 = -1;
+                    for (int i = 0; i < 5; i++) {
+                        if (s.front_rects[i].x2 >= s.front_rects[i].x1) {
+                            if (s.front_rects[i].y1 < y1) y1 = s.front_rects[i].y1;
+                            if (s.front_rects[i].y2 > y2) y2 = s.front_rects[i].y2;
+                        }
+                        if (s.rface.drawn[i].x2 >= s.rface.drawn[i].x1) {
+                            if (s.rface.drawn[i].y1 < y1) y1 = s.rface.drawn[i].y1;
+                            if (s.rface.drawn[i].y2 > y2) y2 = s.rface.drawn[i].y2;
+                        }
                     }
-                    if (s.rface.drawn[i].x2 >= s.rface.drawn[i].x1) {
-                        if (s.rface.drawn[i].y1 < y1) y1 = s.rface.drawn[i].y1;
-                        if (s.rface.drawn[i].y2 > y2) y2 = s.rface.drawn[i].y2;
-                    }
+                    if (y2 >= y1) face_present((const uint16_t *)s.buf->data, y1, y2);
                 }
-                if (y2 >= y1) face_present((const uint16_t *)s.buf->data, y1, y2);
             } else {
                 dev_paint((uint16_t *)s.buf->data, s.rface.drawn);
                 redraw(s.front_rects, s.rface.drawn);
@@ -1263,6 +1519,7 @@ void pip_create(lv_obj_t *parent)
     s.react_mood = -1;
     s.blink_t = -1;
     s.next_blink = 2;
+    s.next_idle_act = 6.5f;
     s.last_tick = lv_tick_get();
     lv_timer_create(tick_cb, face_start ? 2 : 16, NULL); /* in the background mode a finished frame is picked up immediately */
 }

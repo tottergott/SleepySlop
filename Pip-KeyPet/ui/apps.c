@@ -1,4 +1,4 @@
-/* Kept apps: Persistent Character Picker ("Характер") and Care ("Пип"). */
+/* Kept apps: Character ("Характер"), Pupils & Heterochromia ("Зрачки"), and Care ("Пип"). */
 #include "pip.h"
 #include "shell.h"
 #include "theme.h"
@@ -78,6 +78,113 @@ static void persona_open(lv_obj_t *scr)
         lv_obj_align(nm, LV_ALIGN_LEFT_MID, 28, 0);
     }
     persona_refresh();
+}
+
+/* ================= Зрачки: форма зрачков Starboy и гетерохромия ================= */
+
+#define MAX_PUPILS 5
+static struct {
+    lv_obj_t *cards[MAX_PUPILS];
+    lv_obj_t *het_btn, *het_lbl, *het_d1, *het_d2;
+    int cur;
+} pu;
+
+static void pupils_refresh(void)
+{
+    int n = pip_pupil_count();
+    for (int i = 0; i < n && i < MAX_PUPILS; i++) {
+        bool on = i == pu.cur;
+        uint32_t acc = pip_pupil_accent(i);
+        lv_obj_set_style_border_color(pu.cards[i], lv_color_hex(on ? acc : th->faint), 0);
+        lv_obj_set_style_border_width(pu.cards[i], on ? 2 : 1, 0);
+        lv_obj_set_style_bg_color(pu.cards[i], lv_color_hex(on ? 0x1E1F26 : th->panel), 0);
+    }
+    bool het = pip_hetero_on();
+    lv_obj_set_style_border_color(pu.het_btn, lv_color_hex(het ? th->accent : th->faint), 0);
+    lv_obj_set_style_border_width(pu.het_btn, het ? 2 : 1, 0);
+    lv_obj_set_style_bg_color(pu.het_btn, lv_color_hex(het ? 0x1E1F26 : th->panel), 0);
+    lv_label_set_text(pu.het_lbl, het ? "Гетерохромия: ВКЛ" : "Гетерохромия: ВЫКЛ");
+    lv_obj_set_style_bg_color(pu.het_d1, lv_color_hex(pip_iris_color()), 0);
+    lv_obj_set_style_bg_color(pu.het_d2, lv_color_hex(het ? pip_iris2_color() : pip_iris_color()), 0);
+}
+
+static void pupil_pick(lv_event_t *e)
+{
+    int idx = (int)(intptr_t)lv_event_get_user_data(e);
+    pu.cur = idx;
+    pupils_refresh();
+    pip_set_pupil(idx);
+    shell_home();
+}
+
+static void hetero_toggle(lv_event_t *e)
+{
+    (void)e;
+    pip_set_hetero(!pip_hetero_on());
+    pupils_refresh();
+}
+
+static bool pupils_button(int id)
+{
+    if (id != PIP_BTN_PWR) return false;
+    pu.cur = (pu.cur + 1) % pip_pupil_count();
+    pupils_refresh();
+    pip_set_pupil(pu.cur);
+    return true;
+}
+
+static void pupils_open(lv_obj_t *scr)
+{
+    pu.cur = pip_pupil_index();
+    lv_obj_t *title = th_text(scr, th->body, th->text, "Зрачки");
+    lv_obj_align(title, LV_ALIGN_TOP_MID, 0, 32);
+
+    int n = pip_pupil_count();
+    if (n > MAX_PUPILS) n = MAX_PUPILS;
+    const int cw = 166, ch = 54, gx = 10, gy = 10;
+    const int x0 = (466 - (2 * cw + gx)) / 2, y0 = 78;
+    for (int i = 0; i < n; i++) {
+        uint32_t acc = pip_pupil_accent(i);
+        bool wide = (i == n - 1) && (n & 1);
+        int col = i & 1, row = i >> 1;
+        int w = wide ? (2 * cw + gx) : cw;
+        int x = wide ? x0 : x0 + col * (cw + gx), y = y0 + row * (ch + gy);
+        lv_obj_t *card = pu.cards[i] = lv_button_create(scr);
+        lv_obj_remove_style_all(card);
+        lv_obj_set_size(card, w, ch);
+        lv_obj_set_pos(card, x, y);
+        lv_obj_set_style_radius(card, 14, 0);
+        lv_obj_set_style_bg_opa(card, LV_OPA_COVER, 0);
+        lv_obj_set_style_bg_color(card, lv_color_hex(th->panel), 0);
+        lv_obj_set_style_border_width(card, 1, 0);
+        lv_obj_set_style_border_color(card, lv_color_hex(th->faint), 0);
+        lv_obj_add_event_cb(card, pupil_pick, LV_EVENT_CLICKED, (void *)(intptr_t)i);
+
+        th_box(card, 12, (ch - 12) / 2, 12, 12, LV_RADIUS_CIRCLE, acc);
+
+        lv_obj_t *nm = th_text(card, th->small, th->text, pip_pupil_name(i));
+        lv_obj_set_style_text_align(nm, LV_TEXT_ALIGN_LEFT, 0);
+        lv_obj_align(nm, LV_ALIGN_LEFT_MID, 32, 0);
+    }
+
+    lv_obj_t *het = pu.het_btn = lv_button_create(scr);
+    lv_obj_remove_style_all(het);
+    lv_obj_set_size(het, 342, 56);
+    lv_obj_set_pos(het, (466 - 342) / 2, 272);
+    lv_obj_set_style_radius(het, 14, 0);
+    lv_obj_set_style_bg_opa(het, LV_OPA_COVER, 0);
+    lv_obj_set_style_bg_color(het, lv_color_hex(th->panel), 0);
+    lv_obj_set_style_border_width(het, 1, 0);
+    lv_obj_set_style_border_color(het, lv_color_hex(th->faint), 0);
+    lv_obj_add_event_cb(het, hetero_toggle, LV_EVENT_CLICKED, NULL);
+
+    pu.het_d1 = th_box(het, 14, 20, 16, 16, LV_RADIUS_CIRCLE, pip_iris_color());
+    pu.het_d2 = th_box(het, 36, 20, 16, 16, LV_RADIUS_CIRCLE, pip_iris2_color());
+    pu.het_lbl = th_text(het, th->small, th->text, "");
+    lv_obj_set_style_text_align(pu.het_lbl, LV_TEXT_ALIGN_LEFT, 0);
+    lv_obj_align(pu.het_lbl, LV_ALIGN_LEFT_MID, 62, 0);
+
+    pupils_refresh();
 }
 
 /* ================= Пип: needs, feed and play ================= */
@@ -169,6 +276,7 @@ static void care_close(void)
 
 const app_t apps[] = {
     {.id = "persona", .name = "Характер", .open = persona_open, .button = persona_button},
+    {.id = "pupils", .name = "Зрачки", .open = pupils_open, .button = pupils_button},
     {.id = "care", .name = "Пип", .open = care_open, .close = care_close},
 };
 const int app_count = (int)(sizeof apps / sizeof apps[0]);

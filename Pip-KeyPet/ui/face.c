@@ -27,17 +27,17 @@ typedef struct {
     float dd, shx, shy, soft, w2c, w2s, w3c, w3s, w5c, w5s;
     v3 g, t1, t2;
     float pw, ph, prr, hm, hs, inv_hs;
-    uint16_t pupil_color;
-    float lid, smile, lid_y, lid_n, cut_r, cut_y, taper, grad_hint, inv_ext_y, inv_dd;
+    uint16_t eye_color, pupil_color;
+    float lid, smile, lid_y, lid_n, cut_r, cut_y, taper, loc_y, grad_hint, inv_ext_y, inv_dd;
     float in_k, lit1_k, lit0_k; /* squared distance thresholds for the fast paths */
     face_rect_t pupil;          /* screen box the pupil (and its glints, heart, spiral) can touch */
     float r_min, inv_A, wb;     /* the silhouette's minor semi-axis (model px), for the per-row spans */
-    float pcx, pcy, pA, pB, pC, inv_pA, inv_pr_min; /* 2D projected pupil ellipse for the fast renderer */
+    float pcx, pcy, pA, pB, pC, inv_pA, inv_pr_min, m00, m01, m10, m11; /* 2D projected pupil ellipse */
     bool p_ok;
     face_rect_t r;
 } eye_setup_t;
 
-static void eye_prepare(const face_t *f, const eye_t *e, int w, int h, eye_setup_t *s)
+static void eye_prepare(const face_t *f, int eye_idx, const eye_t *e, int w, int h, eye_setup_t *s)
 {
     /* world = Rz(roll) Ry(yaw) Rx(pitch) local; local unit sphere = S^-1 R^T world */
     float cy_ = cosf(e->yaw), sy_ = sinf(e->yaw), cp = cosf(e->pitch), sp = sinf(e->pitch);
@@ -71,17 +71,22 @@ static void eye_prepare(const face_t *f, const eye_t *e, int w, int h, eye_setup
     v3 t2 = {g.y * t1.z - g.z * t1.y, g.z * t1.x - g.x * t1.z, g.x * t1.y - g.y * t1.x};
     float pw = fmaxf(e->pw, 0.01f), ph = fmaxf(e->ph, 0.01f), prr = (1 - clamp01(e->square)) * fminf(pw, ph);
     float hm = clamp01(e->heart), hs = fmaxf(pw, ph) * 2.1f;
-    uint16_t pupil_color = mix565(f->pupil_color, f->heart_color, hm);
+    uint16_t eye_color = (eye_idx == 1 && f->hetero) ? f->color2 : f->color;
+    uint16_t base_pupil = (eye_idx == 1 && f->hetero) ? f->pupil_color2 : f->pupil_color;
+    uint16_t pupil_color = mix565(base_pupil, f->heart_color, hm);
     s->g = g, s->t1 = t1, s->t2 = t2, s->pw = pw, s->ph = ph, s->prr = prr, s->hm = hm, s->hs = hs, s->inv_hs = 1.0f / hs;
+    s->eye_color = eye_color;
     s->pupil_color = pupil_color;
 
-    /* 2D cuts in the eye's rolled frame, px */
+    /* 2D cuts in the eye's rolled frame, px (360-deg invariant local semi-extents loc_x, loc_y) */
+    float loc_x = sqrtf(fmaxf((C * cr * cr - 2.0f * B * cr * sr + A * sr * sr) / det, 1.0f));
+    float loc_y = sqrtf(fmaxf((C * sr * sr + 2.0f * B * cr * sr + A * cr * cr) / det, 1.0f));
     /* dead zone: a spring settling around 0 must not shave a few pixels off the eye */
     float lid = (e->lid - 0.05f) / 0.95f, smile = (e->smile - 0.05f) / 0.95f;
-    float lid_y = -ext_y + lid * 2 * ext_y, lid_n = 1.0f / sqrtf(1 + e->tilt * e->tilt);
-    float cut_r = ext_x * 1.6f, cut_y = ext_y + 1.5f - smile * 1.7f * ext_y + cut_r;
-    float taper = fmaxf(-0.6f, fminf(0.6f, e->taper));
-    s->lid = lid, s->smile = smile, s->lid_y = lid_y, s->lid_n = lid_n, s->cut_r = cut_r, s->cut_y = cut_y, s->taper = taper;
+    float lid_y = -loc_y + lid * 2 * loc_y, lid_n = 1.0f / sqrtf(1 + e->tilt * e->tilt);
+    float cut_r = loc_x * 1.6f, cut_y = loc_y + 1.5f - smile * 1.7f * loc_y + cut_r;
+    float taper = fmaxf(-0.6f, fminf(0.6f, e->taper)) * cr;
+    s->lid = lid, s->smile = smile, s->lid_y = lid_y, s->lid_n = lid_n, s->cut_r = cut_r, s->cut_y = cut_y, s->taper = taper, s->loc_y = loc_y;
     /* fast paths, as squared distances to the rim (and to the shadow's rim) that settle a pixel without the slow math:
        fully covered whatever the wobble does; fully lit; fully in the shadow crescent */
     float wb = fabsf(e->wobble);
@@ -135,6 +140,7 @@ static void eye_prepare(const face_t *f, const eye_t *e, int w, int h, eye_setup
             if (p_rmin >= 1.5f) {
                 s->pcx = pcx, s->pcy = pcy;
                 s->pA = pA, s->pB = pB, s->pC = pC;
+                s->m00 = m00, s->m01 = m01, s->m10 = m10, s->m11 = m11;
                 s->inv_pA = 1.0f / pA, s->inv_pr_min = 1.0f / p_rmin;
                 s->p_ok = true;
             }
@@ -177,6 +183,18 @@ static inline bool pupil_at(const eye_t *e, const eye_setup_t *s, float X, float
     if (dot(p, s->g) <= 0) return false;
     float ps = dot(p, s->t1), pt = dot(p, s->t2);
     *pd = rbox(ps, pt, s->pw, s->ph, s->prr);
+    if (e->slit > 0.0f) {
+        float nu = ps / s->pw, nv = pt / s->ph;
+        float cd = (fabsf(nu) + nv * nv - 1.0f) * mn(s->pw, s->ph);
+        *pd += (cd - *pd) * clamp01(e->slit);
+    }
+    if (e->star > 0.0f) {
+        float nu = fabsf(ps / s->pw), nv = fabsf(pt / s->ph);
+        float sd1 = nu + 2.6f * nv - 1.0f;
+        float sd2 = 2.6f * nu + nv - 1.0f;
+        float sd = mn(sd1, sd2) * mn(s->pw, s->ph);
+        *pd += (sd - *pd) * clamp01(e->star);
+    }
     if (s->hm > 0) *pd += (heart(ps * s->inv_hs, -pt * s->inv_hs + 0.5f) * s->hs - *pd) * s->hm; /* as eye_rows has it */
     *gd = 1;
     return true;
@@ -190,18 +208,18 @@ typedef struct { float prev_row[MAX_W]; pupil_line_t lines[2]; } band_t;
 /* rows y0..y1-1 of one eye; two cores can each take a band */
 FACE_HOT static void eye_rows(const face_t *f, const eye_t *e, const eye_setup_t *s, uint16_t *buf, int w, int y0, int y1, band_t *band)
 {
-    const float cr = s->cr, sr = s->sr, A = s->A, B = s->B, C = s->C, ext_y = s->ext_y, a = s->a, b = s->b;
+    const float cr = s->cr, sr = s->sr, A = s->A, B = s->B, C = s->C, loc_y = s->loc_y, a = s->a, b = s->b;
     const v3 c0 = s->c0, c1 = s->c1, d = s->d, g = s->g, t1 = s->t1, t2 = s->t2;
     const float dd = s->dd, shx = s->shx, shy = s->shy, soft = s->soft;
     const float w2c = s->w2c, w2s = s->w2s, w3c = s->w3c, w3s = s->w3s, w5c = s->w5c, w5s = s->w5s;
     const float pw = s->pw, ph = s->ph, prr = s->prr, hm = s->hm, hs = s->hs, inv_hs = 1.0f / hs;
     const float lid = s->lid, smile = s->smile, lid_y = s->lid_y, lid_n = s->lid_n, cut_r = s->cut_r, cut_y = s->cut_y, taper = s->taper;
     const float grad_hint = s->grad_hint;
-    const uint16_t pupil_color = s->pupil_color;
+    const uint16_t eye_color = s->eye_color, pupil_color = s->pupil_color;
     const bool sw = f->swapped, plain_eye = e->veins <= 0 && e->wet <= 0;
-    const uint16_t ink_white = swap_if(f->color, sw), ink_pupil = swap_if(pupil_color, sw); /* as they go into buf */
+    const uint16_t ink_white = swap_if(eye_color, sw), ink_pupil = swap_if(pupil_color, sw); /* as they go into buf */
     /* the tears reach this far up the eye frame (ev, see below); rows wholly above them are as plain as a dry eye */
-    const float dry_v = ext_y * (1 - 0.34f * clamp01(e->wet)) - 1.5f - 3.0f;
+    const float dry_v = loc_y * (1 - 0.34f * clamp01(e->wet)) - 1.5f - 3.0f;
     const float u_max = mx(fabsf(s->r.x1 - e->x), fabsf(s->r.x2 + 1 - e->x));
     face_rect_t r = s->r;
     if (y0 < r.y1) y0 = r.y1;
@@ -350,7 +368,7 @@ FACE_HOT static void eye_rows(const face_t *f, const eye_t *e, const eye_setup_t
 
             bool near_pupil = x >= s->pupil.x1 && x <= s->pupil.x2 && y >= s->pupil.y1 && y <= s->pupil.y2;
             if (!near_pupil && plain && f->shading <= 0) { /* the rim, away from the pupil: white over what is behind */
-                row[x] = cov >= 1 ? ink_white : swap_if(pixel(f->color, 0, 1, 0, cov, swap_if(row[x], sw), x, y), sw);
+                row[x] = cov >= 1 ? ink_white : swap_if(pixel(eye_color, 0, 1, 0, cov, swap_if(row[x], sw), x, y), sw);
                 prev_row[i] = left = NAN;
                 PE(1);
                 continue;
@@ -395,6 +413,18 @@ FACE_HOT static void eye_rows(const face_t *f, const eye_t *e, const eye_setup_t
             if (real) {
                 ps = dot(p, t1), pt = dot(p, t2);
                 pd = rbox(ps, pt, pw, ph, prr);
+                if (e->slit > 0.0f) {
+                    float nu = ps / pw, nv = pt / ph;
+                    float cd = (fabsf(nu) + nv * nv - 1.0f) * mn(pw, ph);
+                    pd += (cd - pd) * clamp01(e->slit);
+                }
+                if (e->star > 0.0f) {
+                    float nu = fabsf(ps / pw), nv = fabsf(pt / ph);
+                    float sd1 = nu + 2.6f * nv - 1.0f;
+                    float sd2 = 2.6f * nu + nv - 1.0f;
+                    float sd = mn(sd1, sd2) * mn(pw, ph);
+                    pd += (sd - pd) * clamp01(e->star);
+                }
                 if (hm > 0) pd += (heart(ps * inv_hs, -pt * inv_hs + 0.5f) * hs - pd) * hm;
             }
             float gl = isnan(left) ? NAN : pd - left, gu = isnan(prev_row[i]) ? NAN : pd - prev_row[i];
@@ -422,13 +452,13 @@ FACE_HOT static void eye_rows(const face_t *f, const eye_t *e, const eye_setup_t
             if (plain && cov >= 1 && pc <= 0) { /* the shadow crescent: the sclera times the shade, dithered */
                 static const float bayer16[4][4] = {{0.5f / 16, 8.5f / 16, 2.5f / 16, 10.5f / 16}, {12.5f / 16, 4.5f / 16, 14.5f / 16, 6.5f / 16},
                                                     {3.5f / 16, 11.5f / 16, 1.5f / 16, 9.5f / 16}, {15.5f / 16, 7.5f / 16, 13.5f / 16, 5.5f / 16}};
-                uint16_t ec = f->color;
+                uint16_t ec = eye_color;
                 float dz = bayer16[y & 3][x & 3];
                 int rr = (int)(((ec >> 11) & 31) * shade + dz), gg_ = (int)(((ec >> 5) & 63) * shade + dz), bb = (int)((ec & 31) * shade + dz);
                 row[x] = swap_if((uint16_t)(rr << 11 | gg_ << 5 | bb), sw); PE(3);
                 continue;
             }
-            uint16_t ecol = f->color, pcol = pupil_color;
+            uint16_t ecol = eye_color, pcol = pupil_color;
             float rr2 = e->veins > 0 ? p.x * p.x + p.y * p.y : 0;
             if (rr2 > 0.42f * 0.42f) { /* veins live on the ball (p), so they turn with it; they start at the rim (0.42) */
                 float ang = atan2_fast(p.y, p.x), rr_ = sqrt_fast(rr2), R = mn(a, b);
@@ -440,7 +470,7 @@ FACE_HOT static void eye_rows(const face_t *f, const eye_t *e, const eye_setup_t
                 ecol = mix565(ecol, f->vein_color, clamp01(e->veins) * 0.85f * mx(m1, m2));
             }
             if (e->wet > 0 && !plain) { /* a pool of tears along the lower lid with a bright meniscus on top */
-                float top = ext_y * (1 - 0.34f * clamp01(e->wet)) + 1.5f * sin_fast(eu * 0.08f + e->wob_t * 2);
+                float top = loc_y * (1 - 0.34f * clamp01(e->wet)) + 1.5f * sin_fast(eu * 0.08f + e->wob_t * 2);
                 float pool = clamp01(ev - top + 0.5f) * 0.5f * clamp01(e->wet), rim = clamp01(1.6f - fabsf(ev - top - 0.8f)) * clamp01(e->wet);
                 ecol = mix565(mix565(ecol, f->water_color, pool), 0xFFFF, rim);
                 pcol = mix565(mix565(pcol, f->water_color, pool), 0xFFFF, rim);
@@ -459,7 +489,7 @@ FACE_HOT static void eye_rows_fast(const face_t *f, const eye_t *e, const eye_se
     const float inv_pA = s->inv_pA, inv_pr_min = s->inv_pr_min;
     const float lid = s->lid, smile = s->smile, lid_y = s->lid_y, lid_n = s->lid_n, cut_r = s->cut_r, cut_y = s->cut_y, taper = s->taper;
     const bool sw = f->swapped, shadow = f->shading > 0.0f;
-    const uint16_t col_white = f->color, col_pupil = s->pupil_color;
+    const uint16_t col_white = s->eye_color, col_pupil = s->pupil_color;
     const uint16_t col_shade = shadow ? mix565(col_white, 0, f->shading * 0.24f) : col_white;
     const uint16_t ink_white = swap_if(col_white, sw), ink_pupil = swap_if(col_pupil, sw);
     const float xo = e->x - 0.5f, in_k = s->in_k, lit1_k = s->lit1_k, lit0_k = s->lit0_k;
@@ -534,7 +564,7 @@ FACE_HOT static void eye_rows_fast(const face_t *f, const eye_t *e, const eye_se
                 px0 = maxi(xs, (int)floorf(xo + (pcx + (-pby - pr) * inv_pA) * inv_sq) - 1);
                 px1 = mini(xe, (int)ceilf(xo + (pcx + (-pby + pr) * inv_pA) * inv_sq) + 1);
                 float m_pi = 1.1f * mf;
-                if (cov1_a <= cov1_b && m_pi * inv_pr_min < 1.0f) {
+                if (e->slit <= 0.01f && e->star <= 0.01f && cov1_a <= cov1_b && m_pi * inv_pr_min < 1.0f) {
                     float qp_in = 1.0f - m_pi * inv_pr_min;
                     float disc_i = pby * pby - pA * (pC * dy * dy - qp_in * qp_in);
                     if (disc_i > 0.0f) {
@@ -585,11 +615,37 @@ FACE_HOT static void eye_rows_fast(const face_t *f, const eye_t *e, const eye_se
             float pc = 0.0f;
             if (x >= px0 && x <= px1) {
                 float dx = sx - pcx, dy = sy - pcy;
-                float Qp = pA * dx * dx + 2.0f * pB * dx * dy + pC * dy * dy, kp = 1.0f - Qp;
-                float pgx = pA * dx + pB * dy, pgy = pB * dx + pC * dy;
-                float pg2 = pgx * pgx * sq2 + pgy * pgy;
-                if (kp > 0.0f && kp * kp >= 4.0f * pg2) pc = 1.0f;
-                else if (!(kp < 0.0f && kp * kp >= 4.0f * pg2)) pc = clamp01(0.5f + kp * 0.5f * rsqrt(pg2 + 1e-12f));
+                if (e->slit > 0.01f) {
+                    float pu = s->m00 * dx + s->m01 * dy, pv = s->m10 * dx + s->m11 * dy;
+                    float sl = clamp01(e->slit);
+                    float fe = 1.0f - (pu * pu + pv * pv);
+                    float fc = 1.0f - (fabsf(pu) + pv * pv);
+                    float fp = fe + (fc - fe) * sl;
+                    float su = pu >= 0.0f ? 1.0f : -1.0f;
+                    float du = 2.0f * pu + (su - 2.0f * pu) * sl;
+                    float dv = 2.0f * pv;
+                    float pgx = (du * s->m00 + dv * s->m10) * squeeze;
+                    float pgy = du * s->m01 + dv * s->m11;
+                    pc = clamp01(0.5f + fp * rsqrt(pgx * pgx + pgy * pgy + 1e-12f));
+                } else if (e->star > 0.01f) {
+                    float pu = s->m00 * dx + s->m01 * dy, pv = s->m10 * dx + s->m11 * dy;
+                    float apu = fabsf(pu), apv = fabsf(pv);
+                    float f1 = 1.0f - (apu + 2.6f * apv);
+                    float f2 = 1.0f - (2.6f * apu + apv);
+                    float su = pu >= 0.0f ? 1.0f : -1.0f, sv = pv >= 0.0f ? 1.0f : -1.0f;
+                    float fp, du, dv;
+                    if (f1 >= f2) { fp = f1; du = su; dv = 2.6f * sv; }
+                    else          { fp = f2; du = 2.6f * su; dv = sv; }
+                    float pgx = (du * s->m00 + dv * s->m10) * squeeze;
+                    float pgy = du * s->m01 + dv * s->m11;
+                    pc = clamp01(0.5f + fp * rsqrt(pgx * pgx + pgy * pgy + 1e-12f));
+                } else {
+                    float Qp = pA * dx * dx + 2.0f * pB * dx * dy + pC * dy * dy, kp = 1.0f - Qp;
+                    float pgx = pA * dx + pB * dy, pgy = pB * dx + pC * dy;
+                    float pg2 = pgx * pgx * sq2 + pgy * pgy;
+                    if (kp > 0.0f && kp * kp >= 4.0f * pg2) pc = 1.0f;
+                    else if (!(kp < 0.0f && kp * kp >= 4.0f * pg2)) pc = clamp01(0.5f + kp * 0.5f * rsqrt(pg2 + 1e-12f));
+                }
             }
 
             uint16_t ecol = col_white;
@@ -619,24 +675,34 @@ FACE_HOT static void eye_rows_fast(const face_t *f, const eye_t *e, const eye_se
     }
 }
 
-/* soft pink oval under the eye, drawn before (behind) the eyes */
+/* soft pink oval under the eye, drawn before (behind) the eyes in the rolled eye frame */
 static face_rect_t blush_rect(const eye_t *e, int w, int h, float *rx, float *ry, float *cx, float *cy)
 {
-    *rx = e->w * 0.36f, *ry = e->h * 0.1f + 5, *cx = e->x, *cy = e->y + e->h * 0.5f + *ry * 0.4f;
-    return (face_rect_t){maxi(0, (int)(*cx - *rx)), maxi(0, (int)(*cy - *ry)), mini(w - 1, (int)(*cx + *rx) + 1), mini(h - 1, (int)(*cy + *ry) + 1)};
+    float cr = cosf(e->roll), sr = sinf(e->roll);
+    *rx = e->w * 0.36f, *ry = e->h * 0.1f + 5;
+    float off = e->h * 0.5f + *ry * 0.4f;
+    *cx = e->x - sr * off;
+    *cy = e->y + cr * off;
+    float bx = fabsf(cr) * (*rx) + fabsf(sr) * (*ry) + 1.0f;
+    float by = fabsf(sr) * (*rx) + fabsf(cr) * (*ry) + 1.0f;
+    return (face_rect_t){maxi(0, (int)floorf(*cx - bx)), maxi(0, (int)floorf(*cy - by)),
+                         mini(w - 1, (int)ceilf(*cx + bx)), mini(h - 1, (int)ceilf(*cy + by))};
 }
 
 FACE_HOT static void blush_rows(const face_t *f, const eye_t *e, uint16_t *buf, int w, int h, int y0, int y1)
 {
-    float rx, ry, cx, cy;
+    float rx, ry, cx, cy, cr = cosf(e->roll), sr = sinf(e->roll);
     face_rect_t r = blush_rect(e, w, h, &rx, &ry, &cx, &cy);
     float irx = 1.0f / rx, iry = 1.0f / ry;
-    for (int y = maxi(r.y1, y0); y <= r.y2 && y < y1; y++)
+    for (int y = maxi(r.y1, y0); y <= r.y2 && y < y1; y++) {
+        float dv = y + 0.5f - cy;
         for (int x = r.x1; x <= r.x2; x++) {
-            float nx = (x + 0.5f - cx) * irx, ny = (y + 0.5f - cy) * iry;
+            float du = x + 0.5f - cx;
+            float nx = (du * cr + dv * sr) * irx, ny = (-du * sr + dv * cr) * iry;
             float a = f->blush * 0.9f * clamp01((1 - sqrt_fast(nx * nx + ny * ny)) * 2.0f);
             if (a > 0) buf[y * w + x] = swap_if(pixel(f->blush_color, 0, 1, 0, a, swap_if(buf[y * w + x], f->swapped), x, y), f->swapped);
         }
+    }
 }
 
 /* one frame: what to clear, what to paint, in which order; shared by the bands */
@@ -699,7 +765,7 @@ face_rect_t face_draw(face_t *f, uint16_t *buf, int w, int h)
     for (int i = 0; i < 2; i++) {
         float rx, ry, cx, cy;
         f->drawn[2 + i] = fr.blush ? blush_rect(&f->eye[i], w, h, &rx, &ry, &cx, &cy) : none;
-        eye_prepare(f, &f->eye[i], w, h, &fr.eye[i]);
+        eye_prepare(f, i, &f->eye[i], w, h, &fr.eye[i]);
         f->drawn[i] = fr.eye[i].r;
     }
     for (int i = 0; i < 5; i++) dirty = rect_union(dirty, f->drawn[i]);

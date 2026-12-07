@@ -13,4 +13,3 @@ private/
 pip video/
 firmware/build-release/
 build-pub/
-web-flasher/firmware/*.bin

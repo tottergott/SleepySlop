@@ -2,9 +2,9 @@
   "name": "Пипа — KeyPet (Starboy Edition)",
   "version": "2.0.0",
   "chip": "ESP32-S3",
-  "built_at": "2026-12-06T00:58:22Z",
-  "commit": "b5e8224",
-  "total_bytes": 772416,
+  "built_at": "2026-12-06T20:03:28Z",
+  "commit": "e4aa89d",
+  "total_bytes": 787776,
   "parts": [
     {
       "name": "bootloader.bin",
@@ -32,7 +32,7 @@
       "path": "firmware/firmware.bin",
       "offset": 131072,
       "offset_hex": "0x20000",
-      "size_bytes": 739152
+      "size_bytes": 754512
     }
   ]
 }

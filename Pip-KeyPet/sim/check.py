@@ -57,10 +57,18 @@ pl, pr, pu = (pupils(imgs[n]) for n in ("left", "right", "up"))
 ok &= check("looks at the finger", pl[0] < 213 < 253 < pr[0] and pu[1] < 213, (pl, pr, pu))
 ok &= check("stays inside the screen", all(e[2] < 231 for e in (left, right, up)), (left, right, up))
 
-# tilt and energy saving
+# tilt, 360-degree floating horizon, and energy saving
 still, _ = run("0:a0,1,0", 1.5, "still")
 tilted, _ = run("0:a0,1,0 0.5:a-0.5,0.87,0", 1.5, "tilted")
 ok &= check("tilt moves the gaze downhill", pupils(tilted)[0] > pupils(still)[0] + 15, (pupils(still), pupils(tilted)))
+side, st_side = run("0:a-1,0,0", 1.8, "side90")
+side_pts = [(x, y) for y in range(0, 466, 3) for x in range(0, 466, 3) if side.getpixel((x, y)) > 128]
+ok &= check("90-deg sideways: eyes float vertically aligned inside screen",
+            bool(side_pts) and eyes(side)[2] < 231 and abs(eyes(side)[0] - 233) < 35 and (max(y for _, y in side_pts) - min(y for _, y in side_pts)) > 150,
+            (eyes(side), len(side_pts)))
+upside, st_inv = run("0:a0,-1,0", 3.5, "inv180")
+ok &= check("180-deg upside down: settles back to upright floating Starboy eyes",
+            st_inv["mood"] == "angry" and eyes(upside)[2] > 20 and eyes(upside)[2] < 231, (st_inv["mood"], eyes(upside)))
 eco_still, _ = run("0:E1 0:a0,1,0", 1.5, "eco_still")
 eco_tilted, _ = run("0:E1 0:a0,1,0 0.5:a-0.5,0.87,0", 1.5, "eco_tilted")
 ok &= check("energy saving: the eyes ignore the tilt", abs(pupils(eco_tilted)[0] - pupils(eco_still)[0]) < 5, (pupils(eco_still), pupils(eco_tilted)))
@@ -205,6 +213,21 @@ ok &= check("no white glints on Starboy eyes", not white_glints, len(white_glint
 img_c, st = run("0.1:cFF2A6D,00F0FF 0.2:fhappy", 1.2, "custom_colors")
 ok &= check("custom colors and happy persona persist", st["persona"] == "happy" and st["sc"] == "FF2A6D" and st["ir"] == "00F0FF", st)
 
+# Starboy pupils & heterochromia checks
+for pup in ("normal", "cat", "small", "big", "star"):
+    img_p, st = run(f"0.1:Y{pup}", 1.2, f"pup_{pup}")
+    _, _, far = eyes(img_p)
+    ok &= check(f"pupil preset {pup} renders", st["pupil"] == pup and far > 20 and far < 232, (st["pupil"], far))
+for ik in range(1, 7):
+    img_i, st = run(f"0.1:I{ik}", 1.4, f"idle_{ik}")
+    _, _, far = eyes(img_i)
+    ok &= check(f"idle skit {ik} renders cleanly", far > 20 and far < 231, (ik, far))
+img_h, st = run("0.1:H1 0.12:c8B3DFF,FFE135 0.14:C0B3B1E,00F0FF", 1.2, "heterochromia")
+left_red = sum(img_h._rgb.getpixel((x, 233))[0] for x in range(80, 200, 4))
+right_red = sum(img_h._rgb.getpixel((x, 233))[0] for x in range(266, 386, 4))
+right_cyan = sum(img_h._rgb.getpixel((x, 233))[1] + img_h._rgb.getpixel((x, 233))[2] for x in range(266, 386, 4))
+ok &= check("heterochromia gives distinct left and right eye colors", st["hetero"] == "1" and left_red > right_red * 2 and right_cyan > 500, (left_red, right_red, right_cyan))
+
 # Menu & kept apps navigation
 swipe_up = "0.5:d233,360 0.6:m233,260 0.7:m233,150 0.75:u"
 _, st = run(swipe_up, 1.2)
@@ -215,7 +238,13 @@ _, st = run("0.2:P 0.7:P 1.2:B 1.7:B", 2.2)
 ok &= check("bottom button: persona -> menu -> Pip", st["screen"] == "pip", st)
 _, st = run("0.2:opersona 0.6:d153,181 0.65:u", 1.2)
 ok &= check("persona app: tap 3rd card (happy) -> selects happy and returns to Pip", st["persona"] == "happy" and st["screen"] == "pip", st)
-for app in ("persona", "care"):
+_, st = run("0.2:opupils 0.6:d321,105 0.65:u", 1.2)
+ok &= check("pupils app: tap cat card -> selects cat and returns to Pip", st["pupil"] == "cat" and st["screen"] == "pip", st)
+_, st = run("0.2:opupils 0.6:d233,233 0.65:u", 1.2)
+ok &= check("pupils app: tap wide star card -> selects star and returns to Pip", st["pupil"] == "star" and st["screen"] == "pip", st)
+_, st = run("0.2:opupils 0.6:d233,300 0.65:u", 1.2)
+ok &= check("pupils app: tap heterochromia toggle -> enables heterochromia", st["hetero"] == "1", st)
+for app in ("persona", "pupils", "care"):
     img, st = run(f"0.2:o{app}", 0.9, f"app_{app}")
     lit = sum(1 for y in range(0, 466, 6) for x in range(0, 466, 6) if img.getpixel((x, y)) > 40)
     ok &= check(f"app {app} opens and draws", st["screen"] == app and lit > 20, (st["screen"], lit))

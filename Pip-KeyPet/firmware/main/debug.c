@@ -97,12 +97,14 @@ static void status(void)
     snprintf(b, sizeof b,
              "@S {\"m\":\"%s\",\"mi\":%d,\"r\":\"%s\",\"auto\":%d,\"sl\":%d,\"n\":[%.3f,%.3f,%.3f,%.3f,%.3f],\"day\":%.3f,"
              "\"an\":%.2f,\"v\":%.3f,\"h\":%d,\"why\":[%d,%d,%.3f],\"st\":%d,\"bat\":%d,\"ch\":%d,\"db\":%.0f,\"fms\":%.1f,"
-             "\"feat\":%u,\"scr\":\"%s\",\"sc\":\"%06X\",\"ir\":\"%06X\",\"per\":%d,\"pid\":\"%s\",\"t\":%lld,\"demo\":%d,\"af\":[%d,%d,%lld],\"rare\":[%d,%lld],\"un\":%.2f,\"wk\":%.1f,"
+             "\"feat\":%u,\"scr\":\"%s\",\"sc\":\"%06X\",\"ir\":\"%06X\",\"sc2\":\"%06X\",\"ir2\":\"%06X\",\"het\":%d,\"pup\":%d,\"pupid\":\"%s\",\"per\":%d,\"pid\":\"%s\",\"t\":%lld,\"demo\":%d,\"af\":[%d,%d,%lld],\"rare\":[%d,%lld],\"un\":%.2f,\"wk\":%.1f,"
              "\"wake\":%lld,\"pool\":%d,\"hold\":[%d,%lld],\"fw\":[%.0f,\"%s\",\"%s\"],"
              "\"fps\":%.1f,\"draw\":%.1f,\"b0\":%.1f,\"b1\":%.1f,\"rnd\":%.1f,\"ref\":%.1f,\"te\":%.1f,\"mbs\":%.1f,\"ram\":%u,\"psram\":%u}\n",
              in.mood, pip_find_mood(in.mood), in.reaction, in.auto_mood, in.asleep, p->food, p->energy, p->fun, p->love, p->walk,
              p->day_mood, p->annoy, pet_valence(p), in.hour, w.kind, w.which, w.value, in.steps, bat, ch, mic_on() ? mic_db() : -1,
              in.frame_ms, feat, shell_where(), (unsigned)pip_sclera_color(), (unsigned)pip_iris_color(),
+             (unsigned)pip_sclera2_color(), (unsigned)pip_iris2_color(), pip_hetero_on(),
+             pip_pupil_index(), pip_pupil_id(pip_pupil_index()),
              pip_persona_index(), pip_persona_id(pip_persona_index()), (long long)time(NULL), demo_s,
              p->after_mood, p->after_why, (long long)(p->after_until - p->last), p->rare_mood, (long long)(p->rare_at - p->last),
              p->unseen, p->stride, (long long)(p->woke_at ? p->last - p->woke_at : -1), p->pool, p->hold,
@@ -180,12 +182,30 @@ static void personas_list(void)
     put(b);
 }
 
+static void pupils_list(void)
+{
+    char b[512];
+    int n = snprintf(b, sizeof b, "@U [");
+    for (int i = 0; i < pip_pupil_count(); i++)
+        n += snprintf(b + n, sizeof b - n, "%s{\"id\":\"%s\",\"name\":\"%s\"}", i ? "," : "", pip_pupil_id(i), pip_pupil_name(i));
+    snprintf(b + n, sizeof b - n, "]\n");
+    put(b);
+}
+
 static void config(void) /* @C: everything the settings page shows */
 {
-    static char b[512];
-    int n = snprintf(b, sizeof b, "@C {\"ver\":\"%s\",\"power\":%d,\"bright\":%d,\"eco\":%d,\"sclera\":\"#%06X\",\"iris\":\"#%06X\",\"persona\":%d,\"personas\":[",
+    static char b[768];
+    int n = snprintf(b, sizeof b,
+                     "@C {\"ver\":\"%s\",\"power\":%d,\"bright\":%d,\"eco\":%d,"
+                     "\"sclera\":\"#%06X\",\"iris\":\"#%06X\",\"sclera2\":\"#%06X\",\"iris2\":\"#%06X\","
+                     "\"hetero\":%d,\"pupil\":%d,\"pupils\":[",
                      esp_app_get_description()->version, pip_power_after(), settings_brightness(), pip_eco_on(),
-                     (unsigned)pip_sclera_color(), (unsigned)pip_iris_color(), pip_persona_index());
+                     (unsigned)pip_sclera_color(), (unsigned)pip_iris_color(),
+                     (unsigned)pip_sclera2_color(), (unsigned)pip_iris2_color(),
+                     pip_hetero_on(), pip_pupil_index());
+    for (int i = 0; i < pip_pupil_count(); i++)
+        n += snprintf(b + n, sizeof b - n, "%s{\"id\":\"%s\",\"name\":\"%s\"}", i ? "," : "", pip_pupil_id(i), pip_pupil_name(i));
+    n += snprintf(b + n, sizeof b - n, "],\"persona\":%d,\"personas\":[", pip_persona_index());
     for (int i = 0; i < pip_persona_count(); i++)
         n += snprintf(b + n, sizeof b - n, "%s{\"id\":\"%s\",\"name\":\"%s\"}", i ? "," : "", pip_persona_id(i), pip_persona_name(i));
     n += snprintf(b + n, sizeof b - n, "],\"feat\":[");
@@ -215,12 +235,26 @@ static void command(char *line)
     if (!strcmp(c, "tune")) { tune(); return; }
     if (!strcmp(c, "config")) { config(); return; }
     if (!strcmp(c, "personas")) { personas_list(); return; }
+    if (!strcmp(c, "pupils")) { pupils_list(); return; }
     if (!strcmp(c, "pm")) { esp_pm_dump_locks(stdout); return; } /* who keeps the chip awake */
     if (!strcmp(c, "bat")) { if (n > 1 && !strcmp(arg[1], "clear")) batlog_clear(); batlog_dump(put); return; }
     ui_lock();
-    if (!strcmp(c, "mood") && n > 1) pip_set_mood((int)a1);
-    else if (!strcmp(c, "auto")) pip_auto(true), demo_s = 0;
-    else if (!strcmp(c, "react") && n > 1) pip_react((int)a1, n > 2 ? a2 : 3, pip_mood_name((int)a1));
+    if (!strcmp(c, "mood") && n > 1) {
+        int m = pip_find_mood(arg[1]);
+        demo_s = 0;
+        pip_set_mood(m >= 0 ? m : (int)a1);
+    } else if (!strcmp(c, "auto")) pip_auto(true), demo_s = 0;
+    else if (!strcmp(c, "react") && n > 1) {
+        int m = pip_find_mood(arg[1]);
+        int idx = m >= 0 ? m : (int)a1;
+        demo_s = 0;
+        pip_react(idx, n > 2 ? a2 : 3, pip_mood_name(idx));
+    } else if (!strcmp(c, "idle")) {
+        demo_s = 0;
+        pip_idle_play(n > 1 ? atoi(arg[1]) : 0);
+    } else if (!strcmp(c, "wink")) pip_wink();
+    else if (!strcmp(c, "blink")) pip_key('b');
+    else if (!strcmp(c, "wakeup")) { demo_s = 0; pip_wake_up(); }
     else if (!strcmp(c, "need") && n > 2) {
         float *v[5] = {&p->food, &p->energy, &p->fun, &p->love, &p->walk};
         if (a1 >= 0 && a1 < 5) *v[(int)a1] = clamp01(a2);
@@ -251,12 +285,17 @@ static void command(char *line)
     else if (!strcmp(c, "sleep")) pet_event(p, PET_SLEEP);
     else if (!strcmp(c, "wake")) pet_event(p, PET_WAKE);
     else if (!strcmp(c, "color") && n > 2) pip_set_colors(parse_hex(arg[1]), parse_hex(arg[2]));
-    else if (!strcmp(c, "persona") && n > 1) {
+    else if (!strcmp(c, "color2") && n > 2) pip_set_colors2(parse_hex(arg[1]), parse_hex(arg[2]));
+    else if (!strcmp(c, "hetero") && n > 1) pip_set_hetero(atoi(arg[1]) != 0);
+    else if (!strcmp(c, "pupil") && n > 1) {
+        int id = pip_find_pupil(arg[1]);
+        pip_set_pupil(id >= 0 ? id : (int)a1);
+    } else if (!strcmp(c, "persona") && n > 1) {
         int id = pip_find_persona(arg[1]);
         pip_set_persona(id >= 0 ? id : (int)a1);
     }
     ui_unlock();
-    if (!strcmp(c, "color") || !strcmp(c, "persona")) config();
+    if (!strcmp(c, "color") || !strcmp(c, "color2") || !strcmp(c, "hetero") || !strcmp(c, "pupil") || !strcmp(c, "persona")) config();
     if (!strcmp(c, "urge") || !strcmp(c, "pool") || !strcmp(c, "set")) tune();
 }
 

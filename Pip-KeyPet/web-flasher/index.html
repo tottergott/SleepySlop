@@ -20,6 +20,8 @@
     --bad: #ff453a;
     --sclera: #8b3dff;
     --iris: #ffe135;
+    --sclera2: #8b3dff;
+    --iris2: #00f0ff;
     --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
     --sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
     color-scheme: dark;
@@ -248,6 +250,34 @@
   }
   .color-box b { display: block; font-size: 13px; }
   .color-box code { font: 600 12px var(--mono); color: var(--dim); text-transform: uppercase; }
+  .eye-p { position: absolute; left: 12px; top: 14px; width: 20px; height: 26px; border-radius: 10px; transition: all .18s; }
+  .eye-p.p-cat { left: 16px; top: 8px; width: 12px; height: 36px; border-radius: 0; clip-path: polygon(50% 0%, 100% 50%, 50% 100%, 0% 50%); }
+  .eye-p.p-small { left: 16px; top: 20px; width: 12px; height: 14px; border-radius: 7px; }
+  .eye-p.p-big { left: 6px; top: 8px; width: 32px; height: 36px; border-radius: 16px; }
+  .eye-p.p-star { left: 7px; top: 8px; width: 30px; height: 36px; border-radius: 0; clip-path: polygon(50% 0%, 64% 36%, 100% 50%, 64% 64%, 50% 100%, 36% 64%, 0% 50%, 36% 36%); }
+  .anim-top { display: grid; grid-template-columns: 230px minmax(0, 1fr); gap: 20px; align-items: center; }
+  #anim-preview { width: 220px; height: 220px; border-radius: 50%; background: #000; border: 6px solid #1e1f26; box-shadow: 0 0 0 1px var(--line), 0 18px 40px -16px #000; display: block; margin: 0 auto; }
+  .anim-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); gap: 9px; }
+  .anim-btn {
+    appearance: none;
+    width: 100%;
+    text-align: left;
+    background: var(--raised);
+    color: var(--text);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 9px 12px;
+    cursor: pointer;
+    font: inherit;
+    transition: border-color .15s, background .15s, transform .08s;
+  }
+  .anim-btn:hover { border-color: #4a4d60; }
+  .anim-btn:active { transform: translateY(1px); }
+  .anim-btn.active { border-color: var(--acc); box-shadow: inset 0 0 0 1px var(--acc); background: #201a1b; }
+  .anim-btn b { display: block; font-size: 13px; line-height: 1.3; }
+  .anim-btn small { display: block; font: 11px var(--mono); color: var(--dim); margin-top: 2px; }
+  .anim-cat { margin: 14px 0 8px; font: 600 11px var(--mono); color: var(--dim); text-transform: uppercase; letter-spacing: .08em; }
+  @media (max-width: 740px) { .anim-top { grid-template-columns: 1fr; } }
   .face-row {
     display: flex;
     align-items: center;
@@ -352,8 +382,8 @@
   <section class="hero">
     <div class="watch" id="hero-watch" aria-hidden="true">
       <div class="eyes">
-        <div class="eye" style="background:var(--sclera);clip-path:polygon(0 18%,100% 34%,100% 100%,0 100%);"><div style="width:20px;height:26px;border-radius:10px;background:var(--iris);position:absolute;left:12px;top:16px;"></div></div>
-        <div class="eye" style="background:var(--sclera);clip-path:polygon(0 34%,100% 18%,100% 100%,0 100%);"><div style="width:20px;height:26px;border-radius:10px;background:var(--iris);position:absolute;left:12px;top:16px;"></div></div>
+        <div class="eye" id="watch-e0" style="background:var(--sclera);clip-path:polygon(0 18%,100% 34%,100% 100%,0 100%);"><div class="eye-p p-normal" id="watch-p0" style="background:var(--iris);"></div></div>
+        <div class="eye" id="watch-e1" style="background:var(--sclera);clip-path:polygon(0 34%,100% 18%,100% 100%,0 100%);"><div class="eye-p p-normal" id="watch-p1" style="background:var(--iris);"></div></div>
       </div>
     </div>
     <div>
@@ -398,6 +428,7 @@
   <div class="tabs" role="tablist">
     <button type="button" data-tab="flash" class="on">Прошивка и образы</button>
     <button type="button" data-tab="setup">Настройка Пипы по USB</button>
+    <button type="button" data-tab="anim">Анимации</button>
     <button type="button" data-tab="debug">Дебаг / FPS</button>
   </div>
 
@@ -453,18 +484,43 @@
 
     <div class="grid-2">
       <section class="card">
-        <h2>Цвета глаз и постоянный характер</h2>
+        <h2>Цвета глаз, гетерохромия и характер</h2>
         <div class="color-pickers">
           <label class="color-box">
             <input type="color" id="pick-sclera" value="#8b3dff">
-            <div><b>Склера (глаз)</b><code id="hex-sclera">#8B3DFF</code></div>
+            <div><b>Склера (лев. / оба)</b><code id="hex-sclera">#8B3DFF</code></div>
           </label>
           <label class="color-box">
             <input type="color" id="pick-iris" value="#ffe135">
-            <div><b>Радужка</b><code id="hex-iris">#FFE135</code></div>
+            <div><b>Радужка (лев. / оба)</b><code id="hex-iris">#FFE135</code></div>
           </label>
         </div>
-        <button type="button" class="btn btn-sec" id="btn-reset-starboy" style="margin-bottom:16px;padding:7px 12px;font-size:13px;">Сбросить цвета Starboy (#8B3DFF / #FFE135)</button>
+
+        <label class="toggle" style="margin-bottom:12px;">
+          <div>Гетерохромия<small>Разные цвета склеры и радужки для левого и правого глаза</small></div>
+          <input type="checkbox" id="cfg-hetero">
+        </label>
+        <div class="color-pickers" id="hetero-pickers" hidden>
+          <label class="color-box">
+            <input type="color" id="pick-sclera2" value="#8b3dff">
+            <div><b>Склера (прав. глаз)</b><code id="hex-sclera2">#8B3DFF</code></div>
+          </label>
+          <label class="color-box">
+            <input type="color" id="pick-iris2" value="#00f0ff">
+            <div><b>Радужка (прав. глаз)</b><code id="hex-iris2">#00F0FF</code></div>
+          </label>
+        </div>
+
+        <h2>Форма зрачков (Starboy)</h2>
+        <div class="persona-grid" id="pupil-picker" style="margin-bottom:14px;">
+          <button type="button" class="face-row face-btn" data-pupil="normal"><span class="dot" style="background:#ffe135"></span><div><b>Обычные</b><small>Классический овал</small></div></button>
+          <button type="button" class="face-row face-btn" data-pupil="cat"><span class="dot" style="background:#ff9f0a"></span><div><b>Кошачьи</b><small>Вертикальная щель</small></div></button>
+          <button type="button" class="face-row face-btn" data-pupil="small"><span class="dot" style="background:#ff453a"></span><div><b>Маленькие</b><small>Пристальный взгляд</small></div></button>
+          <button type="button" class="face-row face-btn" data-pupil="big"><span class="dot" style="background:#5ac8fa"></span><div><b>Большие</b><small>Широкая радужка</small></div></button>
+          <button type="button" class="face-row face-btn" data-pupil="star" style="grid-column:1/-1"><span class="dot" style="background:#ffd60a"></span><div><b>Звёздочки</b><small>4-лучевая звезда Starboy ✦</small></div></button>
+        </div>
+
+        <button type="button" class="btn btn-sec" id="btn-reset-starboy" style="margin-bottom:16px;padding:7px 12px;font-size:13px;">Сбросить Starboy (#8B3DFF / #FFE135)</button>
 
         <h2>Характер (сохраняется постоянно)</h2>
         <div class="persona-grid" id="persona-picker">
@@ -507,6 +563,44 @@
     </div>
   </div>
 
+  <div id="tab-anim" hidden style="display:none;gap:20px;">
+    <section class="card">
+      <h2>Предпросмотр и запуск анимаций (браузер + USB-C)</h2>
+      <div class="anim-top">
+        <canvas id="anim-preview" width="220" height="220"></canvas>
+        <div style="display:grid;gap:12px;">
+          <div class="flash-row">
+            <button type="button" class="btn" id="anim-connect">Подключить по USB</button>
+            <button type="button" class="btn btn-sec" id="anim-disconnect" hidden>Отключить USB</button>
+            <div class="status-pill" id="anim-status">Только предпросмотр (USB не подключён)</div>
+          </div>
+          <div class="status-pill" id="anim-now">Сейчас: Злой (angry)</div>
+          <div class="flash-row">
+            <button type="button" class="btn btn-sec" id="anim-demo-on">Показать все по очереди (Демо 2с)</button>
+            <button type="button" class="btn btn-sec" id="anim-demo-off">Стоп / Вернуть характер</button>
+            <button type="button" class="btn btn-sec" id="anim-wakeup">Пробуждение</button>
+          </div>
+          <small style="color:var(--dim);">Нажмите любую кнопку ниже: анимация сразу проиграется в превью и, если Пипа подключена по кабелю, мгновенно запустится на AMOLED-экране.</small>
+        </div>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Idle-анимации (когда Пипа лежит спокойно)</h2>
+      <div class="anim-grid" id="idle-grid"></div>
+    </section>
+
+    <section class="card">
+      <h2>Реакции и действия</h2>
+      <div class="anim-grid" id="action-grid"></div>
+    </section>
+
+    <section class="card">
+      <h2>Все 46 эмоций и анимаций</h2>
+      <div id="moods-wrap"></div>
+    </section>
+  </div>
+
   <div id="tab-debug" hidden style="display:none;gap:20px;">
     <section class="card">
       <h2>Монитор производительности и FPS (Web Serial)</h2>
@@ -545,7 +639,7 @@
       <h2>USB-консоль и команды</h2>
       <div class="dbg-console" id="dbg-log">Подключите Пипу по USB-C, чтобы видеть живые метрики @S и логи…</div>
       <div class="dbg-cmd">
-        <input type="text" id="dbg-input" placeholder="Команда (например: color 8B3DFF FFE135, persona angry, dev 1, pm)">
+        <input type="text" id="dbg-input" placeholder="Команда (например: color 8B3DFF FFE135, color2 8B3DFF 00F0FF, hetero 1, pupil cat, persona angry)">
         <button type="button" class="btn btn-sec" id="dbg-send">Отправить</button>
         <button type="button" class="btn btn-sec" id="dbg-clear">Очистить</button>
       </div>
@@ -625,9 +719,12 @@ document.querySelectorAll('.tabs button').forEach(btn => {
     $('tab-flash').style.display = tab === 'flash' ? 'grid' : 'none';
     $('tab-setup').style.display = tab === 'setup' ? 'grid' : 'none';
     $('tab-setup').hidden = tab !== 'setup';
+    $('tab-anim').style.display = tab === 'anim' ? 'grid' : 'none';
+    $('tab-anim').hidden = tab !== 'anim';
     $('tab-debug').style.display = tab === 'debug' ? 'grid' : 'none';
     $('tab-debug').hidden = tab !== 'debug';
     if (tab === 'debug') drawFpsChart();
+    if (tab === 'anim') startAnimPreview();
   };
 });
 
@@ -669,17 +766,40 @@ function setPersonaActive(pid) {
   document.querySelectorAll('#persona-picker .face-btn').forEach(b => b.classList.toggle('active', b.dataset.persona === String(pid)));
 }
 
+function setPupilActive(pupid) {
+  document.querySelectorAll('#pupil-picker .face-btn').forEach(b => b.classList.toggle('active', b.dataset.pupil === String(pupid)));
+  const cls = 'eye-p p-' + (['normal', 'cat', 'small', 'big', 'star'].includes(pupid) ? pupid : 'normal');
+  $('watch-p0').className = cls;
+  $('watch-p1').className = cls;
+  if (animState) animState.pupil = ['normal', 'cat', 'small', 'big', 'star'].includes(pupid) ? pupid : 'normal';
+}
+
 let colorDragUntil = 0;
+function normHex(v, fb) {
+  return /^#?[0-9a-fA-F]{6}$/.test(String(v || '')) ? ('#' + String(v).replace('#', '').toLowerCase()) : fb;
+}
 function syncColorsUi(scHex, irHex) {
-  const norm = (v, fb) => /^#?[0-9a-fA-F]{6}$/.test(String(v || '')) ? ('#' + String(v).replace('#', '').toLowerCase()) : fb;
-  const sc = norm(scHex, '#8b3dff');
-  const ir = norm(irHex, '#ffe135');
+  const sc = normHex(scHex, '#8b3dff'), ir = normHex(irHex, '#ffe135');
   $('pick-sclera').value = sc;
   $('pick-iris').value = ir;
   $('hex-sclera').textContent = sc.toUpperCase();
   $('hex-iris').textContent = ir.toUpperCase();
   document.documentElement.style.setProperty('--sclera', sc);
   document.documentElement.style.setProperty('--iris', ir);
+}
+function syncColors2Ui(het, sc2Hex, ir2Hex) {
+  const sc2 = normHex(sc2Hex, '#8b3dff'), ir2 = normHex(ir2Hex, '#00f0ff');
+  const on = !!het;
+  $('cfg-hetero').checked = on;
+  $('hetero-pickers').hidden = !on;
+  $('pick-sclera2').value = sc2;
+  $('pick-iris2').value = ir2;
+  $('hex-sclera2').textContent = sc2.toUpperCase();
+  $('hex-iris2').textContent = ir2.toUpperCase();
+  document.documentElement.style.setProperty('--sclera2', sc2);
+  document.documentElement.style.setProperty('--iris2', ir2);
+  $('watch-e1').style.background = on ? 'var(--sclera2)' : 'var(--sclera)';
+  $('watch-p1').style.background = on ? 'var(--iris2)' : 'var(--iris)';
 }
 
 function applyConfig(c) {
@@ -689,7 +809,12 @@ function applyConfig(c) {
   $('cfg-bright-out').textContent = (c.bright ?? 80) + '%';
   $('cfg-power').value = [15, 30, 60, 120, 300, 0].includes(c.power) ? c.power : 30;
   $('cfg-eco').checked = !!c.eco;
-  if (c.sclera && c.iris && Date.now() > colorDragUntil) syncColorsUi(c.sclera, c.iris);
+  if (Date.now() > colorDragUntil) {
+    if (c.sclera && c.iris) syncColorsUi(c.sclera, c.iris);
+    if (c.sclera2 && c.iris2) syncColors2Ui(c.hetero, c.sclera2, c.iris2);
+  }
+  const pupid = Array.isArray(c.pupils) && c.pupils[c.pupil ?? 0]?.id;
+  if (pupid) setPupilActive(pupid);
   const pid = Array.isArray(c.personas) && c.personas[c.persona ?? 0]?.id;
   if (pid) setPersonaActive(pid);
   if (Array.isArray(c.feat)) {
@@ -758,9 +883,13 @@ function onSerialLine(line) {
       const s = JSON.parse(line.slice(3));
       $('live-mood').textContent = s.m || '—';
       $('live-bat').textContent = s.bat >= 0 ? `${s.bat}%${s.ch ? ' ⚡' : ''}` : '—';
-      $('live-persona').textContent = s.pid || String(s.per ?? '—');
+      $('live-persona').textContent = (s.pid || String(s.per ?? '—')) + (s.pupid ? ' · ' + s.pupid : '');
       if (s.pid) setPersonaActive(s.pid);
-      if (s.sc && s.ir && Date.now() > colorDragUntil) syncColorsUi(s.sc, s.ir);
+      if (s.pupid) setPupilActive(s.pupid);
+      if (Date.now() > colorDragUntil) {
+        if (s.sc && s.ir) syncColorsUi(s.sc, s.ir);
+        if (s.sc2 && s.ir2) syncColors2Ui(s.het, s.sc2, s.ir2);
+      }
 
       const fps = typeof s.fps === 'number' ? s.fps : null;
       if (fps !== null) {
@@ -816,11 +945,14 @@ async function readLoop() {
 
 function syncUsbUi(connected, msg, cls) {
   $('usb-disconnect').hidden = !connected;
+  $('anim-disconnect').hidden = !connected;
   $('dbg-disconnect').hidden = !connected;
   $('port-busy-warn').hidden = !connected;
   $('flash-btn').disabled = connected || !$('no-bin-warn').hidden;
   $('usb-status').textContent = msg;
   $('usb-status').className = 'status-pill ' + cls;
+  $('anim-status').textContent = connected ? msg : 'Только предпросмотр (USB не подключён)';
+  $('anim-status').className = 'status-pill ' + cls;
   $('dbg-status').textContent = msg;
   $('dbg-status').className = 'status-pill ' + cls;
   if (!connected) $('hero-fps').hidden = true;
@@ -857,8 +989,10 @@ async function connectUsb() {
 }
 
 $('usb-connect').onclick = connectUsb;
+$('anim-connect').onclick = connectUsb;
 $('dbg-connect').onclick = connectUsb;
 $('usb-disconnect').onclick = disconnectUsb;
+$('anim-disconnect').onclick = disconnectUsb;
 $('dbg-disconnect').onclick = disconnectUsb;
 $('dbg-hud-on').onclick = () => sendCmd('dev 1');
 $('dbg-hud-off').onclick = () => sendCmd('dev 0');
@@ -888,9 +1022,42 @@ $('pick-sclera').oninput = () => pushColors(false);
 $('pick-iris').oninput = () => pushColors(false);
 $('pick-sclera').onchange = () => pushColors(true);
 $('pick-iris').onchange = () => pushColors(true);
+let color2Timer = null;
+function pushColors2(immediate) {
+  const sc2 = $('pick-sclera2').value.replace('#', '').toUpperCase();
+  const ir2 = $('pick-iris2').value.replace('#', '').toUpperCase();
+  syncColors2Ui($('cfg-hetero').checked, sc2, ir2);
+  colorDragUntil = Date.now() + 500;
+  if (immediate) {
+    if (color2Timer) { clearTimeout(color2Timer); color2Timer = null; }
+    sendCmd(`color2 ${sc2} ${ir2}`);
+  } else if (!color2Timer) {
+    color2Timer = setTimeout(() => { color2Timer = null; sendCmd(`color2 ${$('pick-sclera2').value.slice(1)} ${$('pick-iris2').value.slice(1)}`); }, 80);
+  }
+}
+$('pick-sclera2').oninput = () => pushColors2(false);
+$('pick-iris2').oninput = () => pushColors2(false);
+$('pick-sclera2').onchange = () => pushColors2(true);
+$('pick-iris2').onchange = () => pushColors2(true);
+$('cfg-hetero').onchange = ev => {
+  const on = ev.target.checked;
+  syncColors2Ui(on, $('pick-sclera2').value, $('pick-iris2').value);
+  sendCmd('hetero ' + (on ? 1 : 0));
+};
+$('pupil-picker').onclick = ev => {
+  const btn = ev.target.closest('.face-btn');
+  if (!btn) return;
+  setPupilActive(btn.dataset.pupil);
+  sendCmd('pupil ' + btn.dataset.pupil);
+};
 $('btn-reset-starboy').onclick = () => {
   syncColorsUi('#8b3dff', '#ffe135');
+  syncColors2Ui(false, '#8b3dff', '#00f0ff');
+  setPupilActive('normal');
   sendCmd('color 8B3DFF FFE135');
+  sendCmd('color2 8B3DFF 00F0FF');
+  sendCmd('hetero 0');
+  sendCmd('pupil normal');
 };
 $('persona-picker').onclick = ev => {
   const btn = ev.target.closest('.face-btn');
@@ -906,6 +1073,389 @@ $('feat-list').onchange = ev => {
   const f = ev.target.dataset.feat;
   if (f !== undefined) sendCmd(`feat ${f} ${ev.target.checked ? 1 : 0}`);
 };
+
+/* ---------- Animations catalog & live watch preview ---------- */
+const IDLE_ANIMS = [
+  [1, 'Любопытный наклон', 'idle 1 · double blink + tilt'],
+  [2, 'Сканирование комнаты', 'idle 2 · лево-право прищур'],
+  [3, 'Прыжок и подмигивание', 'idle 3 · 2 подскока + wink'],
+  [4, 'Потягушки', 'idle 4 · зевота и бодрячок'],
+  [5, 'Хитрый взгляд вбок', 'idle 5 · side-eye + wink'],
+  [6, 'Игривый танец', 'idle 6 · покачивание головы']
+];
+const ACTION_ANIMS = [
+  ['blink', 'Моргнуть', 'blink', 'angry'],
+  ['wink', 'Подмигнуть', 'wink', 'cheeky'],
+  ['wakeup', 'Пробуждение', 'wakeup', 'sleepy'],
+  ['feed', 'Покормить', 'feed', 'happy'],
+  ['play', 'Поиграть', 'play', 'yes'],
+  ['meet', 'Познакомиться', 'meet', 'curious'],
+  ['react ouch 2', 'Тычок (Ой!)', 'ouch', 'ouch'],
+  ['react swearing 4', 'Матерится', 'swearing', 'swearing'],
+  ['react dizzy 3', 'Головокружение', 'dizzy', 'dizzy'],
+  ['react love 3', 'Влюблённость', 'love', 'love'],
+  ['react shocked 2.5', 'Шок (!)', 'shocked', 'shocked'],
+  ['react gloomy 4', 'Тучка и дождь', 'gloomy', 'gloomy'],
+  ['react yes 2.5', 'Кивок «Да»', 'yes', 'yes'],
+  ['react no 2.5', 'Помотать «Нет»', 'no', 'no']
+];
+const MOOD_GROUPS = [
+  ['Базовые эмоции (0–11)', [
+    ['neutral', 'Нейтральный'], ['happy', 'Радостный'], ['sad', 'Грустный'], ['angry', 'Злой (Starboy)'],
+    ['surprised', 'Удивлённый'], ['sleepy', 'Сонный'], ['asleep', 'Спит'], ['skeptical', 'Скептичный'],
+    ['curious', 'Любопытный'], ['love', 'Влюблённый'], ['dizzy', 'Кружится голова'], ['ouch', 'Больно / Зажмурился']
+  ]],
+  ['Характер и злость (18–24)', [
+    ['annoyed', 'Раздражённый'], ['furious', 'Разъярённый'], ['rage', 'Ярость (красный)'], ['swearing', 'Матерится (%$#@!)'],
+    ['indignant', 'Возмущённый'], ['belligerent', 'Агрессивный'], ['hurt', 'Обижен (слёзы)']
+  ]],
+  ['Состояние и тело (12–17)', [
+    ['stoned', 'Кайфующий (сосуды)'], ['pinkeye', 'Красный глаз'], ['nauseous', 'Тошнота'],
+    ['sick', 'Болеет'], ['tired', 'Уставший'], ['exhausted', 'Вымотанный']
+  ]],
+  ['Хитрые, смущённые и настороженные (25–39)', [
+    ['disgusted', 'Отвращение'], ['suspicious', 'Подозрительный'], ['cynical', 'Циничный'], ['afraid', 'Испуганный'],
+    ['nervous', 'Нервный'], ['shy', 'Стеснительный'], ['smug', 'Самодовольный'], ['bored', 'Скучающий'],
+    ['shocked', 'В шоке (!)'], ['dismayed', 'Обескураженный'], ['puzzled', 'Озадаченный (?)']
+  ]],
+  ['Меланхолия и тоска (30–32)', [
+    ['despondent', 'Унылый'], ['lonely', 'Одинокий'], ['gloomy', 'Мрачный (дождик)'], ['dull', 'Обалдевший']
+  ]],
+  ['Радость и ответы (40–45)', [
+    ['amazed', 'Восхищённый'], ['cheeky', 'Дерзкий (+ подмиг.)'], ['content', 'Довольный (^ ^)'],
+    ['comfy', 'Уютный'], ['yes', 'Кивает «Да»'], ['no', 'Машет «Нет»']
+  ]]
+];
+const MOOD_PRESETS = {
+  neutral: { w: 1, h: 1, lid: .05, tilt: 0, smile: 0, pw: .38, ph: .42 },
+  happy: { w: 1, h: .9, lid: 0, tilt: -.06, smile: .45, gy: -.4, roll: .1, pw: .36, ph: .38 },
+  sad: { w: .95, h: .92, lid: .24, tilt: -.38, gy: .45, roll: -.1, pw: .52, ph: .56 },
+  angry: { w: .96, h: .85, lid: .32, tilt: .48, gy: .1, pw: .26, ph: .40 },
+  surprised: { w: 1.05, h: 1.15, lid: 0, pw: .24, ph: .26 },
+  sleepy: { w: 1.02, h: .9, lid: .55, tilt: -.05, gy: .4, pw: .44, ph: .44 },
+  asleep: { w: 1.02, h: .9, closed: 1 },
+  skeptical: { w: 1.08, h: .6, lid: .12, asym: .28, pw: .5, ph: .3 },
+  curious: { w: 1.05, h: 1.08, asym: -.1, roll: .2, pw: .5, ph: .54 },
+  love: { w: 1, h: .94, smile: .2, heart: 1, blush: 1, roll: .1, pw: .46, ph: .46 },
+  dizzy: { w: 1, h: .92, lid: .14, dizzy: 1, pw: .34, ph: .34 },
+  ouch: { w: 1.08, h: .22, lid: .15, pw: .2, ph: .2 },
+  stoned: { w: 1.04, h: .88, lid: .45, smile: .24, tint: '#ffe4e0' },
+  pinkeye: { w: 1, h: .92, lid: .25, asym: .4, tint: '#ff8c88' },
+  nauseous: { w: .98, h: .9, lid: .32, tilt: -.2, tint: '#d2f2b4', roll: -.1 },
+  sick: { w: .95, h: .86, lid: .40, tilt: -.16, tint: '#c6d0da', tremble: 1 },
+  tired: { w: 1, h: .88, lid: .48, tilt: -.12, gy: .3 },
+  exhausted: { w: 1, h: .82, lid: .64, tilt: -.15, gy: .45 },
+  annoyed: { w: .98, h: .9, lid: .22, tilt: .24, gx: .45 },
+  furious: { w: .95, h: .82, lid: .38, tilt: .62, tint: '#ffd6cc', tremble: 1.2, pw: .22, ph: .34 },
+  rage: { w: .93, h: .78, lid: .42, tilt: .72, tint: '#ff3a28', tremble: 2.5, pw: .18, ph: .3 },
+  swearing: { w: 1, h: .88, lid: .32, tilt: .52, text: '%$#!', tremble: 1.5, pw: .24, ph: .38 },
+  indignant: { w: 1.04, h: 1.06, lid: .14, tilt: .35, gy: -.2 },
+  belligerent: { w: .98, h: .84, lid: .36, tilt: .52, gy: -.4 },
+  hurt: { w: .96, h: .9, lid: .22, tilt: -.32, wet: 1, gx: -.3, gy: .3 },
+  disgusted: { w: 1, h: .76, lid: .32, smile: .25, asym: .2, gx: -.7, gy: .3, tint: '#e8f4d4' },
+  suspicious: { w: 1.05, h: .64, lid: .46, tilt: .1, roll: .08 },
+  cynical: { w: 1, h: .8, lid: .44, tilt: -.08, gx: .3, gy: -.7 },
+  afraid: { w: 1.06, h: 1.15, lid: .08, tilt: -.3, tremble: 1.8, pw: .2, ph: .22 },
+  nervous: { w: 1, h: 1.02, lid: .08, tilt: -.15, tremble: .8, gx: .4, pw: .3, ph: .32 },
+  despondent: { w: .92, h: .84, lid: .36, tilt: -.4, gy: .65 },
+  lonely: { w: .86, h: .82, lid: .2, tilt: -.25, gx: -.5, gy: .45, tint: '#d4dce8' },
+  gloomy: { w: 1, h: .78, lid: .52, tint: '#9ea3aa', rain: 1, gy: .4 },
+  dull: { w: 1.02, h: .92, lid: .36, cross: .65, asym: .1, roll: .15 },
+  shy: { w: .95, h: .9, lid: .14, tilt: -.15, blush: 1, gx: -.6, gy: .5 },
+  smug: { w: 1.04, h: .78, lid: .38, smile: .3, gx: .35, roll: .14 },
+  bored: { w: 1.04, h: .84, lid: .48, gx: .45, gy: -.45 },
+  shocked: { w: 1.15, h: 1.22, text: '!', tremble: 1, pw: .18, ph: .2 },
+  dismayed: { w: 1, h: 1.06, lid: .14, tilt: -.4, tremble: .6 },
+  puzzled: { w: 1, h: .96, asym: .32, text: '?', roll: -.22, gx: .3, gy: -.25 },
+  amazed: { w: 1.12, h: 1.15, gy: -.2, pw: .48, ph: .5 },
+  cheeky: { w: 1.02, h: .92, lid: .24, tilt: .35, asym: -.25, wink: 1, roll: -.16 },
+  content: { w: 1.04, h: .9, smile: .75, gy: -.25, roll: .1 },
+  comfy: { w: 1.04, h: .86, lid: .4, smile: .2, gy: .1 },
+  yes: { w: 1, h: .94, smile: .25, nod: 1 },
+  no: { w: 1, h: .88, lid: .22, tilt: .2, wag: 1 }
+};
+const animState = { mood: 'angry', label: 'Злой (angry)', idle: 0, idleT: 0, blinkT: -1, winkT: -1, pupil: 'normal', demoTimer: null, demoIdx: 0, raf: 0 };
+
+function markAnimBtn(sel, val, attr) {
+  document.querySelectorAll('#tab-anim .anim-btn').forEach(b => b.classList.remove('active'));
+  const el = document.querySelector(`#tab-anim .anim-btn[${attr}="${val}"]`);
+  if (el) el.classList.add('active');
+}
+
+function triggerIdle(id, name) {
+  animState.idle = id;
+  animState.idleT = 0;
+  animState.label = `Idle #${id}: ${name}`;
+  $('anim-now').textContent = 'Сейчас: ' + animState.label;
+  markAnimBtn('#idle-grid', id, 'data-idle');
+  sendCmd('idle ' + id);
+}
+
+function triggerMood(moodId, ruName) {
+  stopWebDemo();
+  animState.idle = 0;
+  animState.mood = moodId;
+  animState.label = `${ruName} (${moodId})`;
+  $('anim-now').textContent = 'Сейчас: ' + animState.label;
+  markAnimBtn('#moods-wrap', moodId, 'data-mood');
+  sendCmd('mood ' + moodId);
+}
+
+function triggerAction(cmd, ruName, previewMood) {
+  stopWebDemo();
+  animState.idle = 0;
+  if (cmd === 'blink') animState.blinkT = 0;
+  else if (cmd === 'wink') animState.winkT = 0;
+  else animState.mood = previewMood || 'neutral';
+  animState.label = ruName + ` (${cmd})`;
+  $('anim-now').textContent = 'Сейчас: ' + animState.label;
+  markAnimBtn('#action-grid', cmd, 'data-act');
+  sendCmd(cmd);
+}
+
+function stopWebDemo() {
+  if (animState.demoTimer) { clearInterval(animState.demoTimer); animState.demoTimer = null; }
+}
+
+IDLE_ANIMS.forEach(([id, name, note]) => {
+  $('idle-grid').insertAdjacentHTML('beforeend',
+    `<button type="button" class="anim-btn" data-idle="${id}"><b>${name}</b><small>${note}</small></button>`);
+});
+ACTION_ANIMS.forEach(([cmd, name, note, pm]) => {
+  $('action-grid').insertAdjacentHTML('beforeend',
+    `<button type="button" class="anim-btn" data-act="${cmd}" data-pm="${pm}"><b>${name}</b><small>${note}</small></button>`);
+});
+MOOD_GROUPS.forEach(([grp, list]) => {
+  const btns = list.map(([id, name]) =>
+    `<button type="button" class="anim-btn" data-mood="${id}"><b>${name}</b><small>${id}</small></button>`).join('');
+  $('moods-wrap').insertAdjacentHTML('beforeend', `<div class="anim-cat">${grp}</div><div class="anim-grid">${btns}</div>`);
+});
+
+$('idle-grid').onclick = ev => {
+  const b = ev.target.closest('.anim-btn');
+  if (b) triggerIdle(Number(b.dataset.idle), b.querySelector('b').textContent);
+};
+$('action-grid').onclick = ev => {
+  const b = ev.target.closest('.anim-btn');
+  if (b) triggerAction(b.dataset.act, b.querySelector('b').textContent, b.dataset.pm);
+};
+$('moods-wrap').onclick = ev => {
+  const b = ev.target.closest('.anim-btn');
+  if (b) triggerMood(b.dataset.mood, b.querySelector('b').textContent);
+};
+$('anim-demo-on').onclick = () => {
+  stopWebDemo();
+  sendCmd('demo 2');
+  const flat = MOOD_GROUPS.flatMap(([, list]) => list);
+  animState.demoIdx = 0;
+  const runNext = () => {
+    const [id, name] = flat[animState.demoIdx % flat.length];
+    animState.demoIdx++;
+    animState.idle = 0;
+    animState.mood = id;
+    $('anim-now').textContent = `Демо: ${name} (${id})`;
+    markAnimBtn('#moods-wrap', id, 'data-mood');
+  };
+  runNext();
+  animState.demoTimer = setInterval(runNext, 2000);
+};
+$('anim-demo-off').onclick = () => {
+  stopWebDemo();
+  animState.idle = 0;
+  const per = document.querySelector('#persona-picker .face-btn.active')?.dataset.persona || 'angry';
+  animState.mood = per === 'chill' ? 'content' : per === 'auto' ? 'neutral' : per;
+  $('anim-now').textContent = 'Характер восстановлен (' + per + ')';
+  sendCmd('demo 0');
+  sendCmd('persona ' + per);
+};
+$('anim-wakeup').onclick = () => triggerAction('wakeup', 'Пробуждение', 'sleepy');
+
+let animPrevLast = performance.now();
+function drawStarPath(g, cx, cy, rx, ry) {
+  g.beginPath();
+  for (let i = 0; i < 8; i++) {
+    const a = i * Math.PI / 4 - Math.PI / 2;
+    const r = i % 2 === 0 ? 1 : 0.27;
+    const px = cx + Math.cos(a) * rx * r;
+    const py = cy + Math.sin(a) * ry * r;
+    if (i === 0) g.moveTo(px, py); else g.lineTo(px, py);
+  }
+  g.closePath();
+}
+function startAnimPreview() {
+  if (animState.raf) return;
+  const cvs = $('anim-preview');
+  const g = cvs.getContext('2d');
+  const frame = now => {
+    animState.raf = requestAnimationFrame(frame);
+    if ($('tab-anim').hidden) return;
+    const dt = Math.min(0.05, (now - animPrevLast) / 1000);
+    animPrevLast = now;
+    const t = now / 1000;
+    const W = cvs.width, H = cvs.height, cx = W / 2, cy = H / 2;
+    g.clearRect(0, 0, W, H);
+    g.fillStyle = '#000';
+    g.fillRect(0, 0, W, H);
+
+    const p = MOOD_PRESETS[animState.mood] || MOOD_PRESETS.neutral;
+    let gx = p.gx || 0, gy = p.gy || 0, roll = p.roll || 0, dy = 0, lidExtra = 0;
+    let shut = 0, wink = 0;
+    if (animState.idle > 0) {
+      const it = (animState.idleT += dt);
+      if (animState.idle === 1) {
+        roll = 0.22 * Math.sin(Math.PI * Math.min(1, it / 2.2));
+        gx = 0.45; gy = -0.35;
+        if (Math.abs(it - 0.6) < 0.1 || Math.abs(it - 1.1) < 0.1) shut = 0.9;
+        if (it >= 2.2) animState.idle = 0;
+      } else if (animState.idle === 2) {
+        lidExtra = 0.24;
+        if (it < 0.9) { gx = -1.0; gy = 0.05; roll = -0.06; }
+        else if (it < 1.9) { gx = 1.0; gy = 0.05; roll = 0.06; }
+        else { gx = 0; gy = 0; roll = 0; }
+        if (it >= 2.8) animState.idle = 0;
+      } else if (animState.idle === 3) {
+        if (it < 0.8) dy = -12 * Math.abs(Math.sin(it * 2 * Math.PI / 0.8));
+        if (it > 0.85 && it < 1.25) wink = Math.sin(Math.PI * (it - 0.85) / 0.4);
+        if (it >= 1.6) animState.idle = 0;
+      } else if (animState.idle === 4) {
+        if (it < 1.2) { const q = Math.sin(Math.PI * it / 1.2); lidExtra = 0.45 * q; dy = 7 * q; gy = 0.35; }
+        else if (it > 2.0 && it < 2.2) shut = 0.9;
+        if (it >= 2.6) animState.idle = 0;
+      } else if (animState.idle === 5) {
+        if (it < 1.2) { gx = -0.95; gy = -0.15; roll = 0.14; lidExtra = 0.18; }
+        else if (it < 1.75) { wink = Math.sin(Math.PI * Math.min(1, (it - 1.3) / 0.4)); }
+        if (it >= 2.2) animState.idle = 0;
+      } else if (animState.idle === 6) {
+        const env = Math.sin(Math.PI * Math.min(1, it / 1.8));
+        roll = 0.16 * Math.sin(it * 9) * env;
+        dy = -5 * Math.abs(Math.sin(it * 9)) * env;
+        gx = 0.35 * Math.sin(it * 4.5) * env;
+        if (it >= 1.8) animState.idle = 0;
+      }
+    }
+    if (animState.blinkT >= 0) {
+      animState.blinkT += dt;
+      shut = animState.blinkT < 0.1 ? animState.blinkT / 0.1 : Math.max(0, 1 - (animState.blinkT - 0.1) / 0.14);
+      if (animState.blinkT > 0.24) animState.blinkT = -1;
+    } else if (animState.idle === 0 && t % 4.6 < 0.16) {
+      shut = Math.sin(Math.PI * (t % 4.6) / 0.16);
+    }
+    if (animState.winkT >= 0) {
+      animState.winkT += dt;
+      wink = Math.sin(Math.PI * Math.min(1, animState.winkT / 0.4));
+      if (animState.winkT > 0.4) animState.winkT = -1;
+    } else if (p.wink && t % 2.8 < 0.4) {
+      wink = Math.sin(Math.PI * (t % 2.8) / 0.4);
+    }
+
+    const sc1 = p.tint || ($('pick-sclera')?.value || '#8b3dff');
+    const ir1 = $('pick-iris')?.value || '#ffe135';
+    const het = $('cfg-hetero')?.checked;
+    const sc2 = p.tint || (het ? ($('pick-sclera2')?.value || sc1) : sc1);
+    const ir2 = het ? ($('pick-iris2')?.value || ir1) : ir1;
+    const bob = Math.sin(t * 2) * 2 + dy + (p.nod ? Math.sin(t * 11) * 7 : 0);
+    const wagX = p.wag ? Math.sin(t * 11) * 10 : 0;
+    const jx = p.tremble ? (Math.sin(t * 47) * p.tremble * 1.1) : 0;
+    const jy = p.tremble ? (Math.cos(t * 53) * p.tremble * 1.1) : 0;
+
+    g.save();
+    g.translate(cx + wagX + jx, cy + bob + jy);
+    g.rotate(roll);
+
+    if (p.rain) {
+      g.fillStyle = '#9cc4ff';
+      for (let d = 0; d < 6; d++) {
+        const ry = ((t * 140 + d * 24) % 90) - 55;
+        g.fillRect(-35 + d * 14, ry, 2, 10);
+      }
+    }
+    for (let i = 0; i < 2; i++) {
+      const side = i === 0 ? -1 : 1;
+      const ex = side * 48, ey = 0;
+      const ew = 34 * (p.w || 1), eh = (p.closed ? 5 : 42 * (p.h || 1) * Math.max(0.06, 1 - shut) * (i === 1 ? (1 - 0.92 * wink) : 1));
+      const sclera = i === 0 ? sc1 : sc2;
+      const iris = i === 0 ? ir1 : ir2;
+
+      if (p.blush) {
+        g.fillStyle = 'rgba(255,77,109,0.55)';
+        g.beginPath();
+        g.ellipse(ex, ey + 34, 22, 8, 0, 0, Math.PI * 2);
+        g.fill();
+      }
+      g.save();
+      g.beginPath();
+      g.ellipse(ex, ey, ew, eh, 0, 0, Math.PI * 2);
+      g.clip();
+      g.fillStyle = sclera;
+      g.fillRect(ex - ew - 2, ey - eh - 2, ew * 2 + 4, eh * 2 + 4);
+
+      if (!p.closed && eh > 8) {
+        const dz = p.dizzy ? 10 : 0;
+        const px = ex + gx * 12 + (p.cross ? -side * 10 : 0) + dz * Math.cos(t * 9 * side);
+        const py = ey + gy * 10 + dz * Math.sin(t * 9 * side);
+        let pw = ew * (p.pw || 0.36), ph = eh * (p.ph || 0.42);
+        if (animState.pupil === 'cat') { pw = Math.max(5, ew * 0.18); ph = eh * 0.62; }
+        else if (animState.pupil === 'small') { pw = Math.max(5, ew * 0.17); ph = Math.max(6, eh * 0.19); }
+        else if (animState.pupil === 'big') { pw = ew * 0.56; ph = eh * 0.64; }
+        else if (animState.pupil === 'star') { pw = ew * 0.54; ph = eh * 0.62; }
+
+        g.fillStyle = p.heart ? '#ff1777' : iris;
+        if (p.heart) {
+          const s = Math.min(pw, ph) * 1.1;
+          g.beginPath();
+          g.moveTo(px, py + s * 0.65);
+          g.bezierCurveTo(px - s * 1.2, py - s * 0.1, px - s * 0.6, py - s * 1.0, px, py - s * 0.35);
+          g.bezierCurveTo(px + s * 0.6, py - s * 1.0, px + s * 1.2, py - s * 0.1, px, py + s * 0.65);
+          g.fill();
+        } else if (animState.pupil === 'star') {
+          drawStarPath(g, px, py, pw, ph);
+          g.fill();
+        } else if (animState.pupil === 'cat') {
+          g.beginPath();
+          g.moveTo(px, py - ph);
+          g.quadraticCurveTo(px + pw, py, px, py + ph);
+          g.quadraticCurveTo(px - pw, py, px, py - ph);
+          g.fill();
+        } else {
+          g.beginPath();
+          g.ellipse(px, py, pw, ph, 0, 0, Math.PI * 2);
+          g.fill();
+        }
+      }
+      g.restore();
+
+      // Upper lid cut (black) with tilt & asymmetry
+      const lid = Math.min(0.85, (p.lid || 0) + lidExtra + (i === 1 && p.asym ? p.asym : 0));
+      const tilt = p.tilt || 0;
+      if (lid > 0.02 || Math.abs(tilt) > 0.05) {
+        const ly = ey - eh + lid * eh * 2;
+        const dyTilt = side * tilt * ew;
+        g.fillStyle = '#000';
+        g.beginPath();
+        g.moveTo(ex - ew - 4, ey - eh - 6);
+        g.lineTo(ex + ew + 4, ey - eh - 6);
+        g.lineTo(ex + ew + 4, ly + dyTilt);
+        g.lineTo(ex - ew - 4, ly - dyTilt);
+        g.closePath();
+        g.fill();
+      }
+      if (p.smile) {
+        g.fillStyle = '#000';
+        g.beginPath();
+        g.arc(ex, ey + eh * (1.28 - p.smile * 0.55), ew * 1.05, Math.PI, Math.PI * 2);
+        g.fill();
+      }
+    }
+    if (p.text) {
+      g.fillStyle = p.text === '%$#!' ? '#ff4a3a' : '#fff';
+      g.font = '700 22px monospace';
+      g.textAlign = 'center';
+      g.fillText(p.text, 0, -68 + Math.sin(t * 4) * 3);
+    }
+    g.restore();
+  };
+  animState.raf = requestAnimationFrame(frame);
+}
 
 loadMeta();
 </script>

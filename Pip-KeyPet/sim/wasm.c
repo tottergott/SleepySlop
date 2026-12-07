@@ -74,20 +74,29 @@ EMSCRIPTEN_KEEPALIVE int sim_persona_count(void) { return pip_persona_count(); }
 EMSCRIPTEN_KEEPALIVE int sim_persona_index(void) { return pip_persona_index(); }
 EMSCRIPTEN_KEEPALIVE const char *sim_persona_name(int i) { return pip_persona_name(i); }
 EMSCRIPTEN_KEEPALIVE void sim_set_persona(int i) { pip_set_persona(i); }
+EMSCRIPTEN_KEEPALIVE int sim_pupil_count(void) { return pip_pupil_count(); }
+EMSCRIPTEN_KEEPALIVE int sim_pupil_index(void) { return pip_pupil_index(); }
+EMSCRIPTEN_KEEPALIVE const char *sim_pupil_name(int i) { return pip_pupil_name(i); }
+EMSCRIPTEN_KEEPALIVE void sim_set_pupil(int i) { pip_set_pupil(i); }
 EMSCRIPTEN_KEEPALIVE void sim_set_colors(uint32_t sc, uint32_t ir) { pip_set_colors(sc, ir); }
+EMSCRIPTEN_KEEPALIVE void sim_set_colors2(uint32_t sc2, uint32_t ir2) { pip_set_colors2(sc2, ir2); }
+EMSCRIPTEN_KEEPALIVE void sim_set_hetero(int on) { pip_set_hetero(on != 0); }
 
 EMSCRIPTEN_KEEPALIVE const char *sim_status(void)
 {
-    static char buf[512];
+    static char buf[576];
     pip_info_t in;
     pip_get_info(&in);
     snprintf(buf, sizeof buf,
              "{\"mood\":\"%s\",\"reaction\":\"%s\",\"steps\":%d,\"tilt\":[%.2f,%.2f],\"shake\":%.2f,\"faceDown\":%s,"
              "\"food\":%.3f,\"energy\":%.3f,\"fun\":%.3f,\"love\":%.3f,\"walk\":%.3f,\"dayMood\":%.2f,"
-             "\"asleep\":%s,\"auto\":%s,\"hour\":%d,\"screen\":\"%s\",\"persona\":%d,\"sclera\":\"#%06X\",\"iris\":\"#%06X\"}",
+             "\"asleep\":%s,\"auto\":%s,\"hour\":%d,\"screen\":\"%s\",\"persona\":%d,\"pupil\":%d,\"hetero\":%s,"
+             "\"sclera\":\"#%06X\",\"iris\":\"#%06X\",\"sclera2\":\"#%06X\",\"iris2\":\"#%06X\"}",
              in.mood, in.reaction, in.steps, in.tilt_x, in.tilt_y, in.shake, in.face_down ? "true" : "false",
              in.food, in.energy, in.fun, in.love, in.walk, in.day_mood, in.asleep ? "true" : "false",
              in.auto_mood ? "true" : "false", in.hour, shell_where(), pip_persona_index(),
-             (unsigned)pip_sclera_color(), (unsigned)pip_iris_color());
+             pip_pupil_index(), pip_hetero_on() ? "true" : "false",
+             (unsigned)pip_sclera_color(), (unsigned)pip_iris_color(),
+             (unsigned)pip_sclera2_color(), (unsigned)pip_iris2_color());
     return buf;
 }

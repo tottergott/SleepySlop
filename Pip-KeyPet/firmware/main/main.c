@@ -95,14 +95,35 @@ static void persona_save(int idx)
     nvs_close(h);
 }
 
+static void hetero_save(bool on, uint32_t sc2, uint32_t ir2)
+{
+    nvs_handle_t h;
+    if (nvs_open("keypet", NVS_READWRITE, &h) != ESP_OK) return;
+    nvs_set_u8(h, "hetero", on ? 1 : 0);
+    nvs_set_u32(h, "sclera2", sc2);
+    nvs_set_u32(h, "iris2", ir2);
+    nvs_commit(h);
+    nvs_close(h);
+}
+
+static void pupil_save(int idx)
+{
+    nvs_handle_t h;
+    if (nvs_open("keypet", NVS_READWRITE, &h) != ESP_OK) return;
+    if (nvs_set_i8(h, "pupil", (int8_t)idx) == ESP_OK) nvs_commit(h);
+    nvs_close(h);
+}
+
 static void settings_load(void)
 {
     uint32_t sc = PIP_DEFAULT_SCLERA, ir = PIP_DEFAULT_IRIS;
+    uint32_t sc2 = PIP_DEFAULT_SCLERA2, ir2 = PIP_DEFAULT_IRIS2;
+    bool het = false;
     nvs_handle_t h;
     if (nvs_open("keypet", NVS_READONLY, &h) == ESP_OK) {
         int16_t power;
-        uint8_t feat, b, eco;
-        int8_t persona;
+        uint8_t feat, b, eco, hu;
+        int8_t persona, pupil;
         uint32_t v;
         if (nvs_get_i16(h, "power", &power) == ESP_OK) pip_power(power);
         if (nvs_get_u8(h, "feat", &feat) == ESP_OK)
@@ -111,11 +132,19 @@ static void settings_load(void)
         if (nvs_get_u8(h, "eco", &eco) == ESP_OK) pip_eco(eco);
         if (nvs_get_u32(h, "sclera", &v) == ESP_OK) sc = v;
         if (nvs_get_u32(h, "iris", &v) == ESP_OK) ir = v;
+        if (nvs_get_u32(h, "sclera2", &v) == ESP_OK) sc2 = v;
+        if (nvs_get_u32(h, "iris2", &v) == ESP_OK) ir2 = v;
+        if (nvs_get_u8(h, "hetero", &hu) == ESP_OK) het = hu != 0;
         if (nvs_get_i8(h, "persona", &persona) == ESP_OK) pip_set_persona(persona);
+        if (nvs_get_i8(h, "pupil", &pupil) == ESP_OK) pip_set_pupil(pupil);
         nvs_close(h);
     }
     pip_set_colors(sc, ir);
+    pip_set_colors2(sc2, ir2);
+    pip_set_hetero(het);
     pip_on_color_change(colors_save);
+    pip_on_hetero_change(hetero_save);
+    pip_on_pupil_change(pupil_save);
     pip_on_persona_change(persona_save);
 }
 
@@ -130,8 +159,9 @@ static void pet_save_blob(const void *p, size_t n)
 /* QMI8658 6-axis IMU (accel + gyro for smooth drift-free fusion). */
 #define QMI_WHO_AM_I 0x00 /* reads 0x05 */
 #define QMI_CTRL1 0x02    /* 0x40: register auto-increment, little endian */
-#define QMI_CTRL2 0x03    /* accel: bits 6..4 range (001 = ±4 g), bits 3..0 rate (0110 = ~117 Hz) */
-#define QMI_CTRL3 0x04    /* gyro: bits 6..4 range (101 = ±512 dps), bits 3..0 rate (0110 = ~117 Hz) */
+#define QMI_CTRL2 0x03    /* accel: bits 6..4 range (001 = ±4 g), bits 3..0 rate (0101 = ~235 Hz) */
+#define QMI_CTRL3 0x04    /* gyro: bits 6..4 range (101 = ±512 dps), bits 3..0 rate (0101 = ~235 Hz) */
+#define QMI_CTRL5 0x06    /* hardware LPF: accel & gyro low-pass filters enabled */
 #define QMI_CTRL7 0x08    /* bit 0: accel enable, bit 1: gyro enable */
 #define QMI_AX_L 0x35     /* accel x,y,z + gyro x,y,z: 12 bytes, little endian */
 #define QMI_LSB_PER_G 8192.0f
@@ -147,7 +177,7 @@ static int64_t render_start, last_frame_us;
 static float render_ms; /* LVGL's own drawing, without waiting for the panel */
 static float refr_ms; /* LVGL refresh time, see refr_cb */
 static volatile int panel_want = 100, panel_lit = 100; /* the screen: 0 off (asleep), 25 dimmed, 100; the panel task applies it */
-static volatile bool stream_pending, direct_busy;
+static volatile bool stream_pending, panel_busy;
 static SemaphoreHandle_t te_sem, chunk_free, ui_mutex, stream_req, flushed;
 static float face_ms[3]; /* face draw: whole, this core's band, the worker's band (ms, smoothed) */
 static float refr_worst, face_worst; /* the slowest refresh and face draw since the last status line, ms */
@@ -185,8 +215,9 @@ static bool qmi_init(i2c_master_bus_handle_t bus)
         uint8_t reg = QMI_WHO_AM_I, id = 0;
         i2c_master_transmit_receive(qmi, &reg, 1, &id, 1, 50);
         ESP_LOGI(TAG, "QMI8658 at 0x%02X, WHO_AM_I=0x%02X (expect 0x05)", addr, id);
-        return qmi_write(QMI_CTRL1, 0x40) == ESP_OK && qmi_write(QMI_CTRL2, 0x16) == ESP_OK &&
-               qmi_write(QMI_CTRL3, 0x56) == ESP_OK && qmi_write(QMI_CTRL7, 0x03) == ESP_OK;
+        return qmi_write(QMI_CTRL1, 0x40) == ESP_OK && qmi_write(QMI_CTRL2, 0x15) == ESP_OK &&
+               qmi_write(QMI_CTRL3, 0x55) == ESP_OK && qmi_write(QMI_CTRL5, 0x55) == ESP_OK &&
+               qmi_write(QMI_CTRL7, 0x03) == ESP_OK;
     }
     ESP_LOGW(TAG, "QMI8658 not found at 0x6A/0x6B, running without motion");
     return false;
@@ -364,7 +395,7 @@ static void sensors_task(void *arg)
     int boot_prev = 1;
     float mic_peak = 0;
     for (;;) {
-        vTaskDelay(pdMS_TO_TICKS(lit_held ? 16 : 50));
+        vTaskDelay(pdMS_TO_TICKS(lit_held ? 10 : 50));
         int64_t now = esp_timer_get_time();
         float dt = (now - last) / 1e6f, a[3], g[3];
         last = now;
@@ -429,9 +460,10 @@ static void sensors_task(void *arg)
             snprintf(note, sizeof note, "озу %u К · psram %.1f М · лицо %.0f мс", (unsigned)(heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024),
                      heap_caps_get_free_size(MALLOC_CAP_SPIRAM) / 1048576.0f, face_ms[0]);
             pip_dev_note(note);
-            ESP_LOGI(TAG, "mood=%s reaction=%s steps=%d face=%.1f ms refresh=%.1f ms accel=(%.2f %.2f %.2f) free psram=%u internal=%u",
+            ESP_LOGI(TAG, "mood=%s reaction=%s steps=%d face=%.1f ms refresh=%.1f ms accel=(%.2f %.2f %.2f) gyro=(%.2f %.2f %.2f) free psram=%u internal=%u",
                      in.mood, in.reaction, in.steps, in.frame_ms, refr_ms, have_a ? a[0] : 0, have_a ? a[1] : 0,
-                     have_a ? a[2] : 0, (unsigned)heap_caps_get_free_size(MALLOC_CAP_SPIRAM), (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL));
+                     have_a ? a[2] : 0, have_a ? g[0] : 0, have_a ? g[1] : 0, have_a ? g[2] : 0,
+                     (unsigned)heap_caps_get_free_size(MALLOC_CAP_SPIRAM), (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL));
             ESP_LOGI(TAG, "face draw %.1f ms on two cores (bands %.1f / %.1f ms), battery %s %d mV%s%s", face_ms[0], face_ms[1], face_ms[2],
                      shell_battery_text(), bat.mv, bat.usb ? ", USB" : "", pip_eco_on() ? ", eco" : "");
             ESP_LOGI(TAG, "screen %s: %d frames/s to the panel, render %.1f ms", shell_where(), frames_sent / 5, render_ms);
@@ -566,18 +598,19 @@ static void flush_cb(lv_display_t *d, const lv_area_t *a, uint8_t *px)
     if (a->y1 < dirty.y1) dirty.y1 = a->y1;
     if (a->y2 > dirty.y2) dirty.y2 = a->y2;
     if (!lv_display_flush_is_last(d)) { lv_display_flush_ready(d); return; }
-    if (direct_busy) xSemaphoreTake(flushed, pdMS_TO_TICKS(100));
+    if (panel_busy) xSemaphoreTake(flushed, pdMS_TO_TICKS(100));
     render_ms += ((esp_timer_get_time() - render_start) / 1000.0f - render_ms) * 0.1f;
     box = (lv_area_t){0, dirty.y1 & ~1, LCD_W - 1, dirty.y2 | 1}; /* whole rows: contiguous in the frame */
     if (box.y2 >= LCD_H) box.y2 = LCD_H - 1;
     dirty = (lv_area_t){0, LCD_H, LCD_W - 1, -1};
     frame = (const uint16_t *)px, disp_flushing = d;
+    panel_busy = true;
     stream_pending = true;
     xSemaphoreTake(flushed, 0); /* a "done" left over from a flush nobody waited for */
     xSemaphoreGive(stream_req);
 }
 
-static bool panel_present_busy(void) { return stream_pending || direct_busy; }
+static bool panel_present_busy(void) { return panel_busy || stream_pending; }
 
 static void panel_present_direct(const uint16_t *buf, int y1, int y2)
 {
@@ -587,7 +620,7 @@ static void panel_present_direct(const uint16_t *buf, int y1, int y2)
     box = (lv_area_t){0, ry1, LCD_W - 1, ry2};
     frame = buf;
     disp_flushing = NULL;
-    direct_busy = true;
+    panel_busy = true;
     stream_pending = true;
     render_ms += (0.0f - render_ms) * 0.1f;
     xSemaphoreTake(flushed, 0);
@@ -643,11 +676,13 @@ static void panel_task(void *arg)
         xSemaphoreTake(te_sem, pdMS_TO_TICKS(25)); /* go on regardless if TE ever stops */
         int64_t t1 = esp_timer_get_time();
         lv_area_t r = box;
+        const uint16_t *src = frame;
+        lv_display_t *d_flush = disp_flushing;
         frames_sent++;
-        rows_out(r.y1, r.y2, frame + r.y1 * LCD_W);
+        rows_out(r.y1, r.y2, src + r.y1 * LCD_W);
         int64_t t2 = esp_timer_get_time();
-        if (disp_flushing) lv_display_flush_ready(disp_flushing);
-        direct_busy = false;
+        if (d_flush) lv_display_flush_ready(d_flush);
+        panel_busy = false;
         xSemaphoreGive(flushed);
         fps_cnt++;
         last_frame_us = t2;

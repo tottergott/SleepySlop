@@ -6,12 +6,13 @@ enum { IMU_SHAKE = 1, IMU_FACE_DOWN = 2, IMU_FACE_UP = 4, IMU_STEP = 8, IMU_UPSI
 
 typedef struct {
     float tilt_x, tilt_y; /* where "downhill" moved on the screen vs. the usual hand pose, -1..1, x right, y down */
+    float tilt_roll;      /* 360-deg horizon-stabilized head roll from 6-axis tilt/gyro, [-pi, pi] rad */
     float energy;         /* smoothed linear acceleration, g */
     bool shaking, face_down, upside;
     int steps;
     /* internal */
     bool init, above, falling, has_gyro;
-    float fx, fy, fz, bx, by, gbx, gby, gbz, gx, gy, gz;
+    float fx, fy, fz, bx, by, gbx, gby, gbz, gx, gy, gz, cal_t, yaw_off, flat_t;
     float shake_t, down_t, flip_t, fall_t, mag_lp, mag_base, t, last_step;
 } imu_t;
 

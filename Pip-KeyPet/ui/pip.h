@@ -58,9 +58,31 @@ void pip_get_info(pip_info_t *out);
 const char *pip_mood_name(int mood);
 void pip_react(int mood, float secs, const char *name); /* show a mood for a while */
 void pip_on_menu(void (*cb)(void));                    /* an upward flick on the face: open the menu */
-/* Starboy custom eye colors (0xRRGGBB) and persistent character (persona) */
-#define PIP_DEFAULT_SCLERA 0x8B3DFFU
-#define PIP_DEFAULT_IRIS   0xFFE135U
+/* Starboy custom eye colors (0xRRGGBB), heterochromia, pupil shapes and persistent persona */
+#define PIP_DEFAULT_SCLERA  0x8B3DFFU
+#define PIP_DEFAULT_IRIS    0xFFE135U
+#define PIP_DEFAULT_SCLERA2 0x8B3DFFU
+#define PIP_DEFAULT_IRIS2   0x00F0FFU
+
+enum {
+    PIP_PUPIL_NORMAL = 0,
+    PIP_PUPIL_CAT,
+    PIP_PUPIL_SMALL,
+    PIP_PUPIL_BIG,
+    PIP_PUPIL_STAR,
+    PIP_PUPIL_COUNT
+};
+
+enum {
+    PIP_IDLE_NONE = 0,
+    PIP_IDLE_CURIOUS = 1,
+    PIP_IDLE_SCAN,
+    PIP_IDLE_HOP,
+    PIP_IDLE_STRETCH,
+    PIP_IDLE_SIDE_EYE,
+    PIP_IDLE_SHIMMY,
+    PIP_IDLE_COUNT
+};
 
 enum {
     PIP_PERSONA_ANGRY = 0,
@@ -79,6 +101,22 @@ uint32_t pip_sclera_color(void);
 uint32_t pip_iris_color(void);
 void pip_on_color_change(void (*cb)(uint32_t sclera_rgb, uint32_t iris_rgb));
 
+void pip_set_colors2(uint32_t sclera2_rgb, uint32_t iris2_rgb);
+uint32_t pip_sclera2_color(void);
+uint32_t pip_iris2_color(void);
+void pip_set_hetero(bool on);
+bool pip_hetero_on(void);
+void pip_on_hetero_change(void (*cb)(bool on, uint32_t sclera2_rgb, uint32_t iris2_rgb));
+
+int pip_pupil_count(void);
+int pip_pupil_index(void);
+const char *pip_pupil_id(int idx);
+const char *pip_pupil_name(int idx);
+uint32_t pip_pupil_accent(int idx);
+int pip_find_pupil(const char *id); /* -1 if unknown */
+void pip_set_pupil(int idx);
+void pip_on_pupil_change(void (*cb)(int idx));
+
 int pip_persona_count(void);
 int pip_persona_index(void);
 const char *pip_persona_id(int idx);
@@ -88,6 +126,8 @@ int pip_find_persona(const char *id); /* -1 if unknown */
 void pip_set_persona(int idx);
 void pip_on_persona_change(void (*cb)(int idx));
 int pip_find_mood(const char *name); /* -1 if unknown */
+void pip_idle_play(int kind);          /* trigger idle skit 1..6 (0 = random) */
+void pip_wink(void);                   /* quick wink of the right eye */
 /* the slowest frame of the last secs seconds (ms, 0: none drawn), and what he showed then (mood, reaction or "") */
 float pip_frame_worst(int secs, const char **mood, const char **reaction);
 /* Debug keys: '1'..'9','0','-','=' moods, ' ' next mood, 'b' blink, 'm' meet */

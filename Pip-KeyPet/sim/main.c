@@ -12,9 +12,13 @@
                  n<name>        pin a mood by name, e.g. nrage (A turns automatic mood back on)
                  T<hours>       jump the wall clock (the run starts at 2026-10-10 12:00 UTC)
                  F / G          feed / play
-                 o<app>         open an app (care, persona)
+                 o<app>         open an app (care, persona, pupils)
                  f<idx|id>      switch permanent persona (angry, auto, happy, ...)
-                 c<sc>,<ir>     set sclera and iris hex RGB colors (e.g. c8B3DFF,FFE135)
+                 Y<idx|id>      switch pupil shape (normal, cat, small, big, star)
+                 I<1..6>        trigger idle animation skit (1..6)
+                 H<0|1>         heterochromia off/on
+                 c<sc>,<ir>     set left/both sclera and iris hex RGB colors
+                 C<sc2>,<ir2>   set right eye sclera and iris hex RGB colors
                  P / B          top (PWR) / bottom (BOOT) side button
                  K<knob>=<v>    set a mood-tree knob (pet_knobs[] in ui/pet.c)
                  R[name]        a rare card now (stoned or pinkeye)
@@ -125,10 +129,21 @@ static void run_event(const char *ev)
     else if (ev[0] == 'f') {
         int id = pip_find_persona(ev + 1);
         pip_set_persona(id >= 0 ? id : atoi(ev + 1));
+    } else if (ev[0] == 'Y') {
+        int id = pip_find_pupil(ev + 1);
+        pip_set_pupil(id >= 0 ? id : atoi(ev + 1));
+    } else if (ev[0] == 'I') {
+        pip_idle_play(atoi(ev + 1));
+    } else if (ev[0] == 'H') {
+        pip_set_hetero(atoi(ev + 1) != 0);
     } else if (ev[0] == 'c' && strchr(ev, ',')) {
         uint32_t sc = (uint32_t)strtoul(ev + 1, NULL, 16);
         uint32_t ir = (uint32_t)strtoul(strchr(ev, ',') + 1, NULL, 16);
         pip_set_colors(sc, ir);
+    } else if (ev[0] == 'C' && strchr(ev, ',')) {
+        uint32_t sc2 = (uint32_t)strtoul(ev + 1, NULL, 16);
+        uint32_t ir2 = (uint32_t)strtoul(strchr(ev, ',') + 1, NULL, 16);
+        pip_set_colors2(sc2, ir2);
     }
     else if (ev[0] == 'B') shell_button(PIP_BTN_BOOT), shell_button_up(PIP_BTN_BOOT);
     else if (ev[0] == 'P') shell_button(PIP_BTN_PWR);
@@ -261,9 +276,11 @@ int main(int argc, char **argv)
            in.fun, in.love, in.walk, in.day_mood);
     pet_why_t why;
     int base = pet_mood_why(pip_pet(), 0, &why);
-    printf("status: mood=%s reaction=%s steps=%d face_down=%d asleep=%d auto=%d screen=%s persona=%s sc=%06X ir=%06X base=%s why=%d.%d display=%d eco=%d mic=%d\n",
+    printf("status: mood=%s reaction=%s steps=%d face_down=%d asleep=%d auto=%d screen=%s persona=%s pupil=%s hetero=%d sc=%06X ir=%06X sc2=%06X ir2=%06X base=%s why=%d.%d display=%d eco=%d mic=%d\n",
            in.mood, in.reaction, in.steps, in.face_down, in.asleep, in.auto_mood, shell_where(), pip_persona_id(pip_persona_index()),
+           pip_pupil_id(pip_pupil_index()), pip_hetero_on() ? 1 : 0,
            (unsigned)pip_sclera_color(), (unsigned)pip_iris_color(),
+           (unsigned)pip_sclera2_color(), (unsigned)pip_iris2_color(),
            pip_mood_name(base), why.kind, why.which, pip_display_on(), pip_eco_on(), pip_mic_wanted());
     return ff ? (pclose(ff) ? 1 : 0) : 0;
 }
